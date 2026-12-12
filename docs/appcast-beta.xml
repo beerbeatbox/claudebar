@@ -48,6 +48,20 @@
     <description>Most recent ClaudeBar updates (beta channel).</description>
     <language>en</language>
     <item>
+      <title>Version 1.8.0</title>
+      <sparkle:version>28</sparkle:version>
+      <sparkle:shortVersionString>1.8.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>12.0.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[ <ul><li>**แก้ปัญหาเมนูบาร์ค้างที่ `--%` หลัง Claude Code อัปเดตเป็น 2.1.339** — Claude Code เวอร์ชันใหม่เปลี่ยนรูปแบบข้อความ usage จน ClaudeBar อ่านไม่ออก ตอนนี้อ่านได้แล้ว และถ้ามีส่วนใหม่ที่ไม่รู้จักโผล่มาอีกก็ยังอ่านตัวเลขได้</li><li>ถ้า Claude Code เปลี่ยนรูปแบบจน ClaudeBar อ่านไม่ได้จริงๆ จะขึ้น &quot;Update ClaudeBar?&quot; ทันที แทนการค้างว่า &quot;will retry shortly&quot;</li><li>**วงล้อบนเมนูบาร์เปลี่ยนเป็นสีฟ้าเมื่อมี ClaudeBar เวอร์ชันใหม่** — คลิกขวาแล้วเลือก &quot;Update Available…&quot; เพื่ออัปเดต</li><li>ตั้งแต่เวอร์ชันนี้ต้องใช้ macOS 12 (Monterey) ขึ้นไป</li></ul> ]]></description>
+      <pubDate>Sat, 12 Dec 2026 11:57:35 +0000</pubDate>
+      <enclosure
+        url="https://github.com/beerbeatbox/claudebar/releases/download/v1.8.0/ClaudeBar-1.8.0.zip"
+        sparkle:os="macos"
+        sparkle:edSignature="DugC0NMApjTT2YllV2bVuSHaaFw58lu/e7JM9QK8oPc6YaM0jqqcGpZp+gApnMIgOXGoNNnvXyYitiibNUsoBw=="
+        length="17649163"
+        type="application/octet-stream" />
+    </item>
+    <item>
       <title>Version 1.7.0</title>
       <sparkle:version>27</sparkle:version>
       <sparkle:shortVersionString>1.7.0</sparkle:shortVersionString>
