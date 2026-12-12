@@ -43,6 +43,20 @@
     <description>Most recent ClaudeBar updates.</description>
     <language>en</language>
     <item>
+      <title>Version 1.10.0</title>
+      <sparkle:version>31</sparkle:version>
+      <sparkle:shortVersionString>1.10.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>12.0.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[ <ul><li>**โหมดย่อแบบใหม่** — บาร์ usage ด้านบน เวลาที่เหลือตัวใหญ่ด้านล่าง ขนาดเท่าตัวเลขของ widget อื่นบน menu bar อ่านง่ายกว่าวงล้อเดิม ขีดบนบาร์บอกว่าเวลาผ่านไปแค่ไหน ถ้าบาร์เลยขีด แปลว่าใช้เร็วกว่าเวลา</li></ul> ]]></description>
+      <pubDate>Sat, 12 Dec 2026 15:43:11 +0000</pubDate>
+      <enclosure
+        url="https://github.com/beerbeatbox/claudebar/releases/download/v1.10.0/ClaudeBar-1.10.0.zip"
+        sparkle:os="macos"
+        sparkle:edSignature="3WMmufpEuM4wDF+4gtbVJ1XcV7Lidg9/oyKlUXb8vgJiM9DZ7gP/a4tPMDt1w8vJsBZeBCg17hb9yJf9MWktCQ=="
+        length="17658878"
+        type="application/octet-stream" />
+    </item>
+    <item>
       <title>Version 1.9.1</title>
       <sparkle:version>30</sparkle:version>
       <sparkle:shortVersionString>1.9.1</sparkle:shortVersionString>
