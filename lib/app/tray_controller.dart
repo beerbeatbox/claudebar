@@ -199,12 +199,21 @@ class TrayController with TrayListener {
         metric == MenuBarMetric.weekly ? snapshot?.weekly : snapshot?.session;
     final percent = window?.percent ?? 0;
 
+    // A waiting ClaudeBar update turns the whole ring blue (see trayRingColor).
+    final updatePending = container.read(pendingUpdateProvider) != null;
     final png = await renderTrayGlyph(
       percent: percent,
-      color: stale ? t.text3 : levelColor(percent, t),
-      // The menu bar sits over the wallpaper, so the track needs a touch more
-      // contrast than the in-popover token.
-      track: dark ? const Color(0x4DFFFFFF) : const Color(0x33000000),
+      color: trayRingColor(
+        percent: percent,
+        stale: stale,
+        updatePending: updatePending,
+        tokens: t,
+      ),
+      track: trayTrackColor(
+        dark: dark,
+        updatePending: updatePending,
+        tokens: t,
+      ),
     );
 
     await _trayChannel.invokeMethod('setIcon', <String, dynamic>{

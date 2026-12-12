@@ -4,6 +4,38 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
+import '../ui/tokens.dart';
+
+/// The ring's color. A waiting ClaudeBar update wins over everything, so it
+/// can't be missed — the "Update Available…" menu item alone sat unseen until
+/// someone happened to open the menu. Otherwise grey for a stale reading, else
+/// the usage level (accent / amber / red).
+Color trayRingColor({
+  required double percent,
+  required bool stale,
+  required bool updatePending,
+  required ClaudeTokens tokens,
+}) {
+  if (updatePending) return tokens.update;
+  if (stale) return tokens.text3;
+  return levelColor(percent, tokens);
+}
+
+/// The ring's unfilled track. The arc only covers the used share — a dot at a
+/// few percent, nothing at all at 0% — so while an update is waiting the track
+/// goes blue as well, making the whole ring read blue. It stays translucent so
+/// the arc still shows how much is used.
+Color trayTrackColor({
+  required bool dark,
+  required bool updatePending,
+  required ClaudeTokens tokens,
+}) {
+  if (updatePending) return tokens.update.withValues(alpha: 0.45);
+  // The menu bar sits over the wallpaper, so the track needs a touch more
+  // contrast than the in-popover token.
+  return dark ? const Color(0x4DFFFFFF) : const Color(0x33000000);
+}
+
 /// Renders the menu-bar status glyph to PNG bytes — a small ring gauge whose
 /// arc tracks the selected usage window, matching variant G ("Ring +
 /// countdown") in claudebarbarmockups.html.

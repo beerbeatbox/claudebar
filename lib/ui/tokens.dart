@@ -26,6 +26,10 @@ class ClaudeTokens {
   final Color amber;
   final Color red;
 
+  /// "A ClaudeBar update is waiting" — the menu-bar ring turns this color.
+  /// macOS system blue: well clear of the orange/amber/red usage levels.
+  final Color update;
+
   const ClaudeTokens({
     required this.cardBg,
     required this.cardBorder,
@@ -37,6 +41,7 @@ class ClaudeTokens {
     required this.accent,
     required this.amber,
     required this.red,
+    required this.update,
   });
 
   // Both palettes use a near-opaque card fill (~93%). A fully transparent fill
@@ -56,6 +61,7 @@ class ClaudeTokens {
     accent: Color(0xFFE68A5C),
     amber: Color(0xFFF0B43C),
     red: Color(0xFFF2645F),
+    update: Color(0xFF0A84FF),
   );
 
   // Near-opaque (~93%) for the same reason as dark (see above): a firm light
@@ -72,6 +78,7 @@ class ClaudeTokens {
     accent: Color(0xFFB84E2A),
     amber: Color(0xFF9C6A0C),
     red: Color(0xFFC42A30),
+    update: Color(0xFF007AFF),
   );
 
   static ClaudeTokens of(BuildContext context) {
