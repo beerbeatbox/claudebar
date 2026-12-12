@@ -150,15 +150,32 @@ gh release create vX.Y.Z \
 ## 5b. Publish the appcast (this is what triggers the in-app update)
 
 The GitHub release must exist first (the enclosure URL points at its `.zip`).
-Prepend a new `<item>` to `docs/appcast.xml` (newest first, just below
-`<language>`), using the `edSignature` + `length` printed by `rps ship` in step 3:
+
+**A stable release goes into BOTH feeds**: `docs/appcast.xml` (stable) AND
+`docs/appcast-beta.xml` (users with "Receive beta updates" on read only that
+one). Missing the beta feed leaves those users told the previous version is the
+newest — that happened with v1.8.0. A beta release goes into the beta feed only.
+
+`scripts/update_appcast.py` writes the item for you — run it once per feed,
+with the notes in `NOTES` and the `edSignature` + `length` from `rps ship`:
+
+```bash
+for feed in docs/appcast.xml docs/appcast-beta.xml; do
+  NOTES="$(cat notes.md)" python3 -I scripts/update_appcast.py \
+    --version X.Y.Z --build N --tag vX.Y.Z \
+    --edsig "<from rps ship>" --length <from rps ship> --appcast "$feed"
+done
+```
+
+Each feed gets an item like this (newest first, just below `<language>`).
+`minimumSystemVersion` is 12.0.0 since v1.8.0 (Xcode 27.2 builds nothing older):
 
 ```xml
     <item>
       <title>Version X.Y.Z</title>
       <sparkle:version>N</sparkle:version>                <!-- = pubspec +N / CFBundleVersion -->
       <sparkle:shortVersionString>X.Y.Z</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>10.15.0</sparkle:minimumSystemVersion>
+      <sparkle:minimumSystemVersion>12.0.0</sparkle:minimumSystemVersion>
       <description><![CDATA[ <ul><li>…approved notes as HTML…</li></ul> ]]></description>
       <pubDate>Wed, 17 Jun 2026 10:00:00 +0000</pubDate>
       <enclosure
@@ -174,9 +191,18 @@ Prepend a new `<item>` to `docs/appcast.xml` (newest first, just below
 Sparkle compares. Then commit + push so GitHub Pages serves the new feed:
 
 ```bash
-git add docs/appcast.xml
+git add docs/appcast.xml docs/appcast-beta.xml
 git commit -m "chore: appcast for vX.Y.Z"
 git push
+```
+
+Then confirm BOTH served feeds list the new version (Pages takes ~1 min):
+
+```bash
+for f in appcast appcast-beta; do
+  curl -s "https://beerbeatbox.github.io/claudebar/$f.xml?n=$RANDOM" \
+    | grep -oE '<sparkle:shortVersionString>[0-9][^<]*' | head -1
+done
 ```
 
 Lost the `edSignature`/`length`? Regenerate without rebuilding:
