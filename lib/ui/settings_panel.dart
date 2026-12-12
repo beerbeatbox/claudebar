@@ -44,6 +44,26 @@ class SettingsPanel extends ConsumerWidget {
           },
           onChanged: controller.setMetric,
         ),
+        const SizedBox(height: 14),
+
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _Label('Compact menu bar', t),
+            Switch.adaptive(
+              key: const Key('compact-menu-bar-switch'),
+              value: settings.compactMenuBar,
+              activeTrackColor: t.accent,
+              onChanged: (v) => controller.setCompactMenuBar(v),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Show just the ring. Its hand marks how much of the window has '
+          'passed. Hover the ring for the exact time left.',
+          style: TextStyle(fontSize: 10.5, height: 1.3, color: t.text3),
+        ),
         const SizedBox(height: 18),
 
         _Label('Refresh every', t),

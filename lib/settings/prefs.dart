@@ -36,11 +36,17 @@ class Settings {
   /// appcast. Off by default so existing users stay on stable.
   final bool betaUpdates;
 
+  /// Compact menu bar: the ring alone, no countdown title — its hand shows
+  /// how much of the window has gone by. Off by default so existing users
+  /// keep the countdown until they opt in.
+  final bool compactMenuBar;
+
   const Settings({
     this.refreshMinutes = 5,
     this.metric = MenuBarMetric.session,
     this.launchAtLogin = false,
     this.betaUpdates = false,
+    this.compactMenuBar = false,
   });
 
   Settings copyWith({
@@ -48,12 +54,14 @@ class Settings {
     MenuBarMetric? metric,
     bool? launchAtLogin,
     bool? betaUpdates,
+    bool? compactMenuBar,
   }) {
     return Settings(
       refreshMinutes: refreshMinutes ?? this.refreshMinutes,
       metric: metric ?? this.metric,
       launchAtLogin: launchAtLogin ?? this.launchAtLogin,
       betaUpdates: betaUpdates ?? this.betaUpdates,
+      compactMenuBar: compactMenuBar ?? this.compactMenuBar,
     );
   }
 }
@@ -68,6 +76,7 @@ const _kInterval = 'refreshMinutes';
 const _kMetric = 'menuBarMetric';
 const _kLaunch = 'launchAtLogin';
 const _kBeta = kBetaUpdatesPref;
+const _kCompact = 'compactMenuBar';
 
 class SettingsController extends Notifier<Settings> {
   @override
@@ -81,6 +90,7 @@ class SettingsController extends Notifier<Settings> {
           (prefs.getInt(_kMetric) ?? 0).clamp(0, MenuBarMetric.values.length - 1)],
       launchAtLogin: prefs.getBool(_kLaunch) ?? false,
       betaUpdates: prefs.getBool(_kBeta) ?? false,
+      compactMenuBar: prefs.getBool(_kCompact) ?? false,
     );
   }
 
@@ -114,6 +124,11 @@ class SettingsController extends Notifier<Settings> {
     state = state.copyWith(betaUpdates: value);
     await _prefs.setBool(_kBeta, value);
     await AppUpdater.setFeedURL(appcastUrlFor(value));
+  }
+
+  Future<void> setCompactMenuBar(bool value) async {
+    state = state.copyWith(compactMenuBar: value);
+    await _prefs.setBool(_kCompact, value);
   }
 }
 

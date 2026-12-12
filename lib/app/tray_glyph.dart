@@ -4,7 +4,26 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
+import '../settings/prefs.dart';
 import '../ui/tokens.dart';
+
+/// How long a usage window runs, reset to reset.
+Duration windowLength(MenuBarMetric metric) => metric == MenuBarMetric.weekly
+    ? const Duration(days: 7)
+    : const Duration(hours: 5);
+
+/// Share (0–1) of the window already gone — where the compact ring's hand
+/// points, clockwise from 12. Null without a reset time (a fresh "Ready"
+/// window): no hand then, rather than one parked at 12 looking stuck.
+double? windowElapsed({
+  required DateTime? resetsAt,
+  required Duration length,
+  required DateTime now,
+}) {
+  if (resetsAt == null) return null;
+  final left = resetsAt.difference(now).inSeconds / length.inSeconds;
+  return (1 - left).clamp(0.0, 1.0).toDouble();
+}
 
 /// The ring's color. A waiting ClaudeBar update wins over everything, so it
 /// can't be missed — the "Update Available…" menu item alone sat unseen until
@@ -47,6 +66,8 @@ Future<Uint8List> renderTrayGlyph({
   required Color color,
   required Color track,
   double scale = 3,
+  double? hand,
+  Color handColor = const Color(0xFFFFFFFF),
 }) async {
   // Logical 18×18pt icon; the ring is 16pt across including its stroke
   // (r=6 + 2.6pt stroke), centered — same proportions as the mockup's SVG.
@@ -81,6 +102,22 @@ Future<Uint8List> renderTrayGlyph({
         ..strokeCap = StrokeCap.round
         ..color = color,
     );
+  }
+
+  // Compact menu bar: a clock hand from the center, sweeping clockwise from
+  // 12 as the window runs out. Usage arc ahead of the hand = burning faster
+  // than time. No tick at 12 — the arc's rounded start already marks it.
+  if (hand != null) {
+    const handLength = 3.6;
+    final angle = -math.pi / 2 + 2 * math.pi * hand.clamp(0.0, 1.0);
+    final tip = center +
+        Offset(math.cos(angle) * handLength, math.sin(angle) * handLength);
+    final paint = Paint()
+      ..color = handColor
+      ..strokeWidth = 1.3
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(center, tip, paint);
+    canvas.drawCircle(center, 0.95, Paint()..color = handColor);
   }
 
   final picture = recorder.endRecording();

@@ -7,7 +7,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tray_manager/tray_manager.dart';
 
-import '../models/usage_window.dart';
 import '../settings/prefs.dart';
 import '../state/sign_in_controller.dart';
 import '../state/usage_controller.dart';
@@ -16,6 +15,7 @@ import '../ui/tokens.dart';
 import 'diag.dart';
 import 'popover_window.dart';
 import 'tray_glyph.dart';
+import 'tray_text.dart';
 import 'updater.dart';
 
 /// Drives the menu-bar status item: a ring gauge for the usage % with the
@@ -77,8 +77,15 @@ class TrayController with TrayListener {
   Future<void> _rebuild() async {
     final state = container.read(usageControllerProvider);
     final settings = container.read(settingsProvider);
-    await _updateGlyph(state, settings.metric);
-    await trayManager.setTitle(_title(state, settings.metric));
+    await _updateGlyph(state, settings.metric, compact: settings.compactMenuBar);
+    await trayManager.setTitle(menuBarTitle(
+      state: state,
+      metric: settings.metric,
+      compact: settings.compactMenuBar,
+      signingIn: container.read(signInControllerProvider).inProgress,
+    ));
+    await trayManager
+        .setToolTip(menuBarToolTip(state: state, metric: settings.metric));
     await trayManager.setContextMenu(_menu(state));
   }
 
@@ -189,7 +196,11 @@ class TrayController with TrayListener {
 
   /// Draws the ring gauge for the selected window and installs it as the
   /// status-item image (design mockup variant G — "Ring + countdown").
-  Future<void> _updateGlyph(UsageState state, MenuBarMetric metric) async {
+  Future<void> _updateGlyph(
+    UsageState state,
+    MenuBarMetric metric, {
+    required bool compact,
+  }) async {
     final dark = WidgetsBinding.instance.platformDispatcher.platformBrightness ==
         Brightness.dark;
     final t = dark ? ClaudeTokens.dark : ClaudeTokens.light;
@@ -214,6 +225,16 @@ class TrayController with TrayListener {
         updatePending: updatePending,
         tokens: t,
       ),
+      // Compact menu bar has no countdown title, so the ring's hand carries
+      // the time instead (see windowElapsed).
+      hand: compact
+          ? windowElapsed(
+              resetsAt: window?.resetsAt,
+              length: windowLength(metric),
+              now: DateTime.now(),
+            )
+          : null,
+      handColor: t.text1,
     );
 
     await _trayChannel.invokeMethod('setIcon', <String, dynamic>{
@@ -226,40 +247,15 @@ class TrayController with TrayListener {
     });
   }
 
-  String _title(UsageState state, MenuBarMetric metric) {
-    // Signed out outranks the countdown: a kept reading would otherwise sit
-    // there in grey, still ticking down, never saying the one thing that
-    // fixes it — exactly how an expired Claude Code login went unnoticed.
-    // Mid-sign-in it says so, since the popover closes as the browser opens.
-    if (state.needsSignIn) {
-      return container.read(signInControllerProvider).inProgress
-          ? 'Signing in…'
-          : state.error!.menuBarLabel;
-    }
-    final snapshot = state.snapshot;
-    if (snapshot != null) {
-      final window = metric == MenuBarMetric.weekly ? snapshot.weekly : snapshot.session;
-      // The % lives in the ring, so the title carries just the countdown
-      // (variant G). A fresh window has no reset clock yet (it starts on the
-      // first request), so show "Ready" instead of a bare "0%"; fall back to
-      // the % for the odd case of usage without a parsed reset time.
-      final countdown = Fmt.countdownShort(window.resetsAt);
-      if (countdown != null) return countdown;
-      return window.percent == 0 ? 'Ready' : Fmt.pct(window.percent);
-    }
-    if (state.error != null) return state.error!.menuBarLabel;
-    return '--%';
-  }
-
   Menu _menu(UsageState state) {
     final items = <MenuItem>[];
     final snapshot = state.snapshot;
 
     if (snapshot != null) {
-      items.add(_readonly(_windowLine(snapshot.session)));
-      items.add(_readonly(_windowLine(snapshot.weekly)));
+      items.add(_readonly(windowLine(snapshot.session)));
+      items.add(_readonly(windowLine(snapshot.weekly)));
       for (final window in snapshot.models) {
-        items.add(_readonly(_windowLine(window)));
+        items.add(_readonly(windowLine(window)));
       }
       items.add(MenuItem.separator());
       items.add(_readonly('Plan: ${snapshot.plan}'));
@@ -303,12 +299,6 @@ class TrayController with TrayListener {
     items.add(MenuItem(key: 'quit', label: 'Quit ClaudeBar'));
 
     return Menu(items: items);
-  }
-
-  String _windowLine(UsageWindow w) {
-    final reset = Fmt.resets(w.resetsAt);
-    final base = '${w.label}: ${Fmt.pct(w.percent)}';
-    return reset == null ? base : '$base · ${reset.toLowerCase()}';
   }
 
   MenuItem _readonly(String label) => MenuItem(label: label, disabled: true);
