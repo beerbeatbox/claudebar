@@ -122,34 +122,97 @@ void main() {
     });
   });
 
-  group('renderTrayGlyph hand', () {
-    // A point inside the ring's hole, 2.5pt right of center: on the hand's
-    // path at 3 o'clock (a quarter of the window gone), empty without a hand.
-    Future<int> alphaAt3oClock(double? hand) async {
-      const scale = 4.0;
-      final png = await renderTrayGlyph(
-        percent: 0,
-        scale: scale,
-        color: ClaudeTokens.dark.accent,
-        track: const Color(0x4DFFFFFF),
-        hand: hand,
-        handColor: const Color(0xFFFFFFFF),
-      );
-      final image = await decodeImageFromList(png);
+  group('renderCompactGlyph', () {
+    // Bar on top (where a stats widget puts its "CPU" label), the label below
+    // at menu-bar text size. Points: bar centered at y=4.75, text below y≈10.
+    const scale = 4.0;
+    const fill = Color(0xFFE68A5C);
+    const track = Color(0x4DFFFFFF);
+    const ink = Color(0xFFFFFFFF);
+
+    Future<CompactGlyph> render({
+      double percent = 40,
+      double? elapsed,
+      String label = '3h16m',
+    }) =>
+        renderCompactGlyph(
+          percent: percent,
+          color: fill,
+          track: track,
+          elapsed: elapsed,
+          label: label,
+          textColor: ink,
+          scale: scale,
+        );
+
+    Future<List<int>> rgbaAt(CompactGlyph g, double xPt, double yPt) async {
+      final image = await decodeImageFromList(g.png);
       final bytes = (await image.toByteData())!;
-      final x = ((9 + 2.5) * scale).round(), y = (9 * scale).round();
-      return bytes.getUint8((y * image.width + x) * 4 + 3);
+      final i = ((yPt * scale).floor() * image.width + (xPt * scale).floor()) * 4;
+      return [for (var k = 0; k < 4; k++) bytes.getUint8(i + k)];
     }
 
-    testWidgets('draws the hand when a time share is given', (tester) async {
+    Future<bool> anyInkBelowBar(CompactGlyph g) async {
+      final image = await decodeImageFromList(g.png);
+      final bytes = (await image.toByteData())!;
+      for (var y = (10 * scale).round(); y < image.height; y++) {
+        for (var x = 0; x < image.width; x++) {
+          if (bytes.getUint8((y * image.width + x) * 4 + 3) > 0) return true;
+        }
+      }
+      return false;
+    }
+
+    testWidgets('is 22pt tall and as wide as its label, with a floor',
+        (tester) async {
       await tester.runAsync(() async {
-        expect(await alphaAt3oClock(0.25), greaterThan(200));
+        final long = await render(label: 'Signing in…');
+        final short = await render(label: '9m');
+        expect(long.height, 22);
+        expect(long.width, greaterThan(short.width));
+        expect(short.width, greaterThanOrEqualTo(24));
+        expect(long.width, long.width.roundToDouble(), reason: 'whole points');
+        final image = await decodeImageFromList(long.png);
+        expect(image.width, (long.width * scale).round());
+        expect(image.height, (22 * scale).round());
       });
     });
 
-    testWidgets('draws no hand without one', (tester) async {
+    testWidgets('fills the bar from the left by the used share', (tester) async {
       await tester.runAsync(() async {
-        expect(await alphaAt3oClock(null), 0);
+        final g = await render(percent: 40);
+        final left = await rgbaAt(g, 1.5, 4.75);
+        expect(left, [0xE6, 0x8A, 0x5C, 0xFF]);
+        final right = await rgbaAt(g, g.width - 1.5, 4.75);
+        expect(right[3], lessThan(0xFF), reason: 'unused part is the track');
+      });
+    });
+
+    testWidgets('marks elapsed time with a tick set off by a gap',
+        (tester) async {
+      await tester.runAsync(() async {
+        final g = await render(percent: 0, elapsed: 0.5);
+        final mid = g.width / 2;
+        final tick = await rgbaAt(g, mid, 4.75);
+        expect(tick[3], greaterThan(200));
+        expect(tick[0], greaterThan(200), reason: 'tick uses the text color');
+        expect((await rgbaAt(g, mid - 1.4, 4.75))[3], 0,
+            reason: 'a clear gap keeps the tick legible over the fill');
+      });
+    });
+
+    testWidgets('draws no tick without a reset time', (tester) async {
+      await tester.runAsync(() async {
+        final g = await render(percent: 0, elapsed: null);
+        final at = await rgbaAt(g, g.width / 2, 4.75);
+        expect(at[3], lessThan(200));
+      });
+    });
+
+    testWidgets('draws the label under the bar', (tester) async {
+      await tester.runAsync(() async {
+        expect(await anyInkBelowBar(await render(label: '3h16m')), isTrue);
+        expect(await anyInkBelowBar(await render(label: '')), isFalse);
       });
     });
   });

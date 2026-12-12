@@ -1,4 +1,5 @@
-// Menu-bar title and tooltip text, including the compact (ring-only) mode.
+// Menu-bar label and tooltip text. In compact mode the same label is drawn
+// into the glyph under the bar instead of being the status-item title.
 
 import 'package:claude_usage_bar/app/tray_text.dart';
 import 'package:claude_usage_bar/models/usage_error.dart';
@@ -26,11 +27,9 @@ void main() {
         error: error,
       );
 
-  String title(UsageState s, {bool compact = false, bool signingIn = false}) =>
-      menuBarTitle(
+  String title(UsageState s, {bool signingIn = false}) => menuBarTitle(
         state: s,
         metric: MenuBarMetric.session,
-        compact: compact,
         signingIn: signingIn,
         now: now,
       );
@@ -41,32 +40,24 @@ void main() {
       expect(title(s), '3h16m');
     });
 
-    test('compact mode drops the countdown — the hand carries the time', () {
-      final s = withReading(sessionReset: now.add(const Duration(hours: 3, minutes: 16)));
-      expect(title(s, compact: true), '');
+    test('falls back to the percent when there is no reset time', () {
+      expect(title(withReading()), '40%');
     });
 
-    test('compact mode drops "Ready" too', () {
-      expect(title(withReading(), compact: true), '');
-    });
-
-    test('compact mode still says "Sign in" — it is the one fix to act on', () {
+    test('says "Sign in" over the countdown — it is the one fix to act on', () {
       final s = withReading(
           sessionReset: now.add(const Duration(hours: 1)),
           error: UsageError.noCredentials);
-      expect(title(s, compact: true), 'Sign in');
-      expect(title(s, compact: true, signingIn: true), 'Signing in…');
+      expect(title(s), 'Sign in');
+      expect(title(s, signingIn: true), 'Signing in…');
     });
 
-    test('compact mode still names an error when there is no reading', () {
-      expect(
-        title(const UsageState(error: UsageError.cliMissing), compact: true),
-        'No CLI',
-      );
+    test('names an error when there is no reading', () {
+      expect(title(const UsageState(error: UsageError.cliMissing)), 'No CLI');
     });
 
-    test('compact mode shows nothing while the first reading loads', () {
-      expect(title(const UsageState.loading(), compact: true), '');
+    test('shows a placeholder while the first reading loads', () {
+      expect(title(const UsageState.loading()), '--%');
     });
   });
 

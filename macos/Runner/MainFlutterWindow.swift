@@ -370,6 +370,12 @@ enum TrayRecoveryChannel {
     channel.setMethodCallHandler { call, result in
       if call.method == "log", let msg = call.arguments as? String {
         os_log("dart: %{public}@", log: log, type: .info, msg)
+      } else if call.method == "setIconSize",
+                let args = call.arguments as? [String: Any],
+                let width = (args["width"] as? NSNumber)?.doubleValue,
+                let height = (args["height"] as? NSNumber)?.doubleValue {
+        result(setIconSize(width: width, height: height))
+        return
       }
       result(nil)
     }
@@ -405,6 +411,41 @@ enum TrayRecoveryChannel {
       object: nil, queue: .main, using: nudge("screenIsUnlocked")))
 
     os_log("tray recovery observers registered", log: log, type: .info)
+  }
+
+  /// Resizes the status item's image to width×height points. tray_manager's
+  /// setIcon only makes square icons (it forces image.size = iconSize²), and
+  /// the compact glyph — a bar over the countdown — is wider than tall. Its
+  /// status item isn't reachable from here, so find the app's one status-bar
+  /// button through its window. tray_manager lays a click-catching TrayIcon
+  /// view over the button sized to the button's frame at the time; stretch it
+  /// to the new size so the whole item stays clickable.
+  /// Returns whether a button was found.
+  static func setIconSize(width: Double, height: Double) -> Bool {
+    for window in NSApp.windows
+    where String(describing: type(of: window)) == "NSStatusBarWindow" {
+      guard let button = statusBarButton(in: window.contentView),
+            let image = button.image else { continue }
+      image.size = NSSize(width: width, height: height)
+      button.image = image
+      button.window?.layoutIfNeeded()
+      for sub in button.subviews
+      where String(describing: type(of: sub)).hasSuffix("TrayIcon") {
+        sub.frame = button.bounds
+      }
+      return true
+    }
+    os_log("setIconSize: no status-bar button found", log: log, type: .error)
+    return false
+  }
+
+  private static func statusBarButton(in view: NSView?) -> NSStatusBarButton? {
+    guard let view else { return nil }
+    if let button = view as? NSStatusBarButton { return button }
+    for sub in view.subviews {
+      if let button = statusBarButton(in: sub) { return button }
+    }
+    return nil
   }
 
   /// Asks Dart to bring the status item back. `force` recreates it even when

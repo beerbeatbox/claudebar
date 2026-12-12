@@ -36,9 +36,9 @@ class Settings {
   /// appcast. Off by default so existing users stay on stable.
   final bool betaUpdates;
 
-  /// Compact menu bar: the ring alone, no countdown title — its hand shows
-  /// how much of the window has gone by. Off by default so existing users
-  /// keep the countdown until they opt in.
+  /// Compact menu bar: a usage bar stacked over the countdown instead of the
+  /// ring beside it — about half as wide. Off by default so existing users
+  /// keep the ring until they opt in.
   final bool compactMenuBar;
 
   const Settings({

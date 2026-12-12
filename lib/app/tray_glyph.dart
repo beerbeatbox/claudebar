@@ -12,9 +12,9 @@ Duration windowLength(MenuBarMetric metric) => metric == MenuBarMetric.weekly
     ? const Duration(days: 7)
     : const Duration(hours: 5);
 
-/// Share (0–1) of the window already gone — where the compact ring's hand
-/// points, clockwise from 12. Null without a reset time (a fresh "Ready"
-/// window): no hand then, rather than one parked at 12 looking stuck.
+/// Share (0–1) of the window already gone — where the compact bar's time tick
+/// sits. Null without a reset time (a fresh "Ready" window): no tick then,
+/// rather than one parked at the start looking stuck.
 double? windowElapsed({
   required DateTime? resetsAt,
   required Duration length,
@@ -66,8 +66,6 @@ Future<Uint8List> renderTrayGlyph({
   required Color color,
   required Color track,
   double scale = 3,
-  double? hand,
-  Color handColor = const Color(0xFFFFFFFF),
 }) async {
   // Logical 18×18pt icon; the ring is 16pt across including its stroke
   // (r=6 + 2.6pt stroke), centered — same proportions as the mockup's SVG.
@@ -104,22 +102,6 @@ Future<Uint8List> renderTrayGlyph({
     );
   }
 
-  // Compact menu bar: a clock hand from the center, sweeping clockwise from
-  // 12 as the window runs out. Usage arc ahead of the hand = burning faster
-  // than time. No tick at 12 — the arc's rounded start already marks it.
-  if (hand != null) {
-    const handLength = 3.6;
-    final angle = -math.pi / 2 + 2 * math.pi * hand.clamp(0.0, 1.0);
-    final tip = center +
-        Offset(math.cos(angle) * handLength, math.sin(angle) * handLength);
-    final paint = Paint()
-      ..color = handColor
-      ..strokeWidth = 1.3
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(center, tip, paint);
-    canvas.drawCircle(center, 0.95, Paint()..color = handColor);
-  }
-
   final picture = recorder.endRecording();
   final side = (box * scale).round();
   final image = await picture.toImage(side, side);
@@ -127,4 +109,138 @@ Future<Uint8List> renderTrayGlyph({
   image.dispose();
   picture.dispose();
   return data!.buffer.asUint8List();
+}
+
+/// A rendered compact glyph and its size in points — wider than tall, so the
+/// native side has to be told both (tray_manager only sizes square icons).
+class CompactGlyph {
+  const CompactGlyph({
+    required this.png,
+    required this.width,
+    required this.height,
+  });
+
+  final Uint8List png;
+  final double width;
+  final double height;
+}
+
+/// Renders the compact menu-bar glyph: a usage bar on top and [label] (the
+/// countdown, "Ready", "Sign in"…) below it — laid out like a menu-bar stats
+/// widget (small "CPU" caption over a "12%" value), with the bar in the
+/// caption's place and the label at menu-bar text size, so the two sit level.
+///
+/// The bar fills from the left by [percent]; a tick in [textColor] marks the
+/// share of the window already gone ([elapsed], see windowElapsed). Fill past
+/// the tick = burning faster than time. A clear gap either side keeps the tick
+/// readable over the fill on any menu-bar background.
+Future<CompactGlyph> renderCompactGlyph({
+  required double percent,
+  required Color color,
+  required Color track,
+  required double? elapsed,
+  required String label,
+  required Color textColor,
+  double scale = 3,
+  String fontFamily = '.AppleSystemUIFont',
+}) async {
+  // Points. Measured against a stats widget in the real menu bar (22pt tall
+  // icon, centered): caption caps span y≈2.3–7.3, value caps y≈10.1–19.3 at
+  // 13pt — so the bar is centered at 4.75 and the label's baseline is 19.25.
+  const double height = 22;
+  const double minWidth = 24;
+  const double fontSize = 13;
+  const double baseline = 19.25;
+  const double barMid = 4.75;
+  const double barHeight = 4;
+  const double inset = 0.5;
+
+  final builder = ui.ParagraphBuilder(ui.ParagraphStyle(
+    fontFamily: fontFamily,
+    fontSize: fontSize,
+    fontWeight: FontWeight.w500,
+  ))
+    ..pushStyle(ui.TextStyle(
+      color: textColor,
+      fontFamily: fontFamily,
+      fontSize: fontSize,
+      fontWeight: FontWeight.w500,
+      // Even-width digits: the glyph doesn't twitch as the minutes tick.
+      fontFeatures: const [FontFeature.tabularFigures()],
+    ))
+    ..addText(label);
+  final paragraph = builder.build()
+    ..layout(const ui.ParagraphConstraints(width: double.infinity));
+  final textWidth = paragraph.maxIntrinsicWidth;
+  paragraph.layout(ui.ParagraphConstraints(width: textWidth.ceilToDouble() + 1));
+
+  final width = math.max(minWidth, textWidth).ceilToDouble();
+
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  canvas.scale(scale);
+
+  final bar = Rect.fromLTRB(
+    inset,
+    barMid - barHeight / 2,
+    width - inset,
+    barMid + barHeight / 2,
+  );
+  final barShape = RRect.fromRectAndRadius(bar, const Radius.circular(barHeight / 2));
+  canvas.drawRRect(barShape, Paint()..color = track);
+
+  final used = percent.clamp(0, 100) / 100;
+  if (used > 0) {
+    canvas.save();
+    canvas.clipRRect(barShape);
+    canvas.drawRect(
+      Rect.fromLTWH(bar.left, bar.top, bar.width * used, bar.height),
+      Paint()..color = color,
+    );
+    canvas.restore();
+  }
+
+  if (elapsed != null) {
+    const tickHalf = 0.75;
+    const gapHalf = 1.75;
+    const overhang = 1.5;
+    final x = (bar.left + bar.width * elapsed.clamp(0.0, 1.0))
+        .clamp(bar.left + tickHalf, bar.right - tickHalf)
+        .toDouble();
+    canvas.drawRect(
+      Rect.fromLTRB(x - gapHalf, 0, x + gapHalf, bar.bottom + overhang + 0.5),
+      Paint()..blendMode = BlendMode.clear,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(
+          x - tickHalf,
+          bar.top - overhang,
+          x + tickHalf,
+          bar.bottom + overhang,
+        ),
+        const Radius.circular(tickHalf),
+      ),
+      Paint()..color = textColor,
+    );
+  }
+
+  canvas.drawParagraph(
+    paragraph,
+    Offset((width - textWidth) / 2, baseline - paragraph.alphabeticBaseline),
+  );
+
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(
+    (width * scale).round(),
+    (height * scale).round(),
+  );
+  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  picture.dispose();
+  return CompactGlyph(
+    png: data!.buffer.asUint8List(),
+    width: width,
+    height: height,
+  );
 }

@@ -3,21 +3,17 @@ import '../settings/prefs.dart';
 import '../state/usage_controller.dart';
 import '../ui/format.dart';
 
-/// The status item's title text — the reset countdown beside the ring.
+/// The status item's label — the reset countdown. Normally the title beside
+/// the ring; in compact mode it is drawn into the glyph under the usage bar
+/// (see renderCompactGlyph) and the title stays empty.
 ///
 /// Signed out outranks the countdown: a kept reading would otherwise sit there
 /// in grey, still ticking down, never saying the one thing that fixes it —
 /// exactly how an expired Claude Code login went unnoticed. Mid-sign-in it says
 /// so, since the popover closes as the browser opens.
-///
-/// [compact] (the ring-only menu bar) drops the countdown, "Ready" and the
-/// loading placeholder — the ring's hand carries the time — but keeps every
-/// label that names something to act on: "Sign in", or an error when there is
-/// no reading at all.
 String menuBarTitle({
   required UsageState state,
   required MenuBarMetric metric,
-  required bool compact,
   required bool signingIn,
   DateTime? now,
 }) {
@@ -26,7 +22,6 @@ String menuBarTitle({
   }
   final snapshot = state.snapshot;
   if (snapshot != null) {
-    if (compact) return '';
     final window =
         metric == MenuBarMetric.weekly ? snapshot.weekly : snapshot.session;
     // The % lives in the ring, so the title carries just the countdown
@@ -38,12 +33,12 @@ String menuBarTitle({
     return window.percent == 0 ? 'Ready' : Fmt.pct(window.percent);
   }
   if (state.error != null) return state.error!.menuBarLabel;
-  return compact ? '' : '--%';
+  return '--%';
 }
 
 /// Hover text for the status item: the selected window's line, e.g.
-/// "Session · 5h: 40% · resets in 3h 16m". It is what a compact menu bar
-/// offers for the exact time left.
+/// "Session · 5h: 40% · resets in 3h 16m" — the exact percent, which the
+/// compact bar only shows as a length.
 String menuBarToolTip({
   required UsageState state,
   required MenuBarMetric metric,

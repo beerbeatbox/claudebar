@@ -77,13 +77,17 @@ class TrayController with TrayListener {
   Future<void> _rebuild() async {
     final state = container.read(usageControllerProvider);
     final settings = container.read(settingsProvider);
-    await _updateGlyph(state, settings.metric, compact: settings.compactMenuBar);
-    await trayManager.setTitle(menuBarTitle(
+    final label = menuBarTitle(
       state: state,
       metric: settings.metric,
-      compact: settings.compactMenuBar,
       signingIn: container.read(signInControllerProvider).inProgress,
-    ));
+    );
+    final compact = settings.compactMenuBar;
+    await _updateGlyph(state, settings.metric,
+        compactLabel: compact ? label : null);
+    // Compact mode draws the label into the glyph, under the bar. Setting the
+    // title also has tray_manager re-fit its click area to the item.
+    await trayManager.setTitle(compact ? '' : label);
     await trayManager
         .setToolTip(menuBarToolTip(state: state, metric: settings.metric));
     await trayManager.setContextMenu(_menu(state));
@@ -194,12 +198,14 @@ class TrayController with TrayListener {
     }
   }
 
-  /// Draws the ring gauge for the selected window and installs it as the
-  /// status-item image (design mockup variant G — "Ring + countdown").
+  /// Draws the status-item image for the selected window and installs it:
+  /// normally the ring gauge (design mockup variant G — "Ring + countdown"),
+  /// with the countdown as the title; in compact mode ([compactLabel] given) a
+  /// usage bar with a time tick over the label (see renderCompactGlyph).
   Future<void> _updateGlyph(
     UsageState state,
     MenuBarMetric metric, {
-    required bool compact,
+    required String? compactLabel,
   }) async {
     final dark = WidgetsBinding.instance.platformDispatcher.platformBrightness ==
         Brightness.dark;
@@ -210,42 +216,65 @@ class TrayController with TrayListener {
         metric == MenuBarMetric.weekly ? snapshot?.weekly : snapshot?.session;
     final percent = window?.percent ?? 0;
 
-    // A waiting ClaudeBar update turns the whole ring blue (see trayRingColor).
+    // A waiting ClaudeBar update turns the gauge blue (see trayRingColor).
     final updatePending = container.read(pendingUpdateProvider) != null;
-    final png = await renderTrayGlyph(
+    final color = trayRingColor(
       percent: percent,
-      color: trayRingColor(
-        percent: percent,
-        stale: stale,
-        updatePending: updatePending,
-        tokens: t,
-      ),
-      track: trayTrackColor(
-        dark: dark,
-        updatePending: updatePending,
-        tokens: t,
-      ),
-      // Compact menu bar has no countdown title, so the ring's hand carries
-      // the time instead (see windowElapsed).
-      hand: compact
-          ? windowElapsed(
-              resetsAt: window?.resetsAt,
-              length: windowLength(metric),
-              now: DateTime.now(),
-            )
-          : null,
-      handColor: t.text1,
+      stale: stale,
+      updatePending: updatePending,
+      tokens: t,
+    );
+    final track = trayTrackColor(
+      dark: dark,
+      updatePending: updatePending,
+      tokens: t,
     );
 
-    await _trayChannel.invokeMethod('setIcon', <String, dynamic>{
-      'id': 'glyph',
-      'base64Icon': base64Encode(png),
-      'isTemplate': false,
-      'iconPosition': 'left',
-      'iconSize': 18,
-      'iconPath': '',
-    });
+    if (compactLabel == null) {
+      final png = await renderTrayGlyph(
+        percent: percent,
+        color: color,
+        track: track,
+      );
+      await _setIcon(png, 18);
+      return;
+    }
+
+    final glyph = await renderCompactGlyph(
+      percent: percent,
+      color: color,
+      track: track,
+      elapsed: windowElapsed(
+        resetsAt: window?.resetsAt,
+        length: windowLength(metric),
+        now: DateTime.now(),
+      ),
+      label: compactLabel,
+      textColor: t.text1,
+    );
+    // tray_manager only makes square icons; widen it natively afterwards.
+    await _setIcon(glyph.png, glyph.height.round());
+    try {
+      final found =
+          await _recoveryChannel.invokeMethod<bool>('setIconSize', <String, dynamic>{
+        'width': glyph.width,
+        'height': glyph.height,
+      });
+      if (found != true) Diag.log('setIconSize: no status-bar button found');
+    } catch (e) {
+      Diag.log('setIconSize failed: $e');
+    }
   }
+
+  Future<void> _setIcon(Uint8List png, int size) =>
+      _trayChannel.invokeMethod('setIcon', <String, dynamic>{
+        'id': 'glyph',
+        'base64Icon': base64Encode(png),
+        'isTemplate': false,
+        'iconPosition': 'left',
+        'iconSize': size,
+        'iconPath': '',
+      });
 
   Menu _menu(UsageState state) {
     final items = <MenuItem>[];

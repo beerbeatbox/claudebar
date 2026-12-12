@@ -60,8 +60,8 @@ class SettingsPanel extends ConsumerWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          'Show just the ring. Its hand marks how much of the window has '
-          'passed. Hover the ring for the exact time left.',
+          'Stack a usage bar over the time left, half as wide. The tick on '
+          'the bar marks how much of the window has passed.',
           style: TextStyle(fontSize: 10.5, height: 1.3, color: t.text3),
         ),
         const SizedBox(height: 18),
