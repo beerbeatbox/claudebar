@@ -77,7 +77,7 @@ def main() -> int:
         f"      <title>Version {title_version}</title>\n"
         f"      <sparkle:version>{args.build}</sparkle:version>\n"
         f"      <sparkle:shortVersionString>{args.version}</sparkle:shortVersionString>\n"
-        "      <sparkle:minimumSystemVersion>10.15.0</sparkle:minimumSystemVersion>\n"
+        "      <sparkle:minimumSystemVersion>12.0.0</sparkle:minimumSystemVersion>\n"
         f"      <description><![CDATA[ {notes_html} ]]></description>\n"
         f"      <pubDate>{pub_date}</pubDate>\n"
         "      <enclosure\n"
