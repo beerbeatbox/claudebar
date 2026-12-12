@@ -33,15 +33,16 @@ Future<void> main() async {
   // In-app auto-update (Sparkle, driven natively by UpdaterChannel with gentle
   // reminders — see MainFlutterWindow.swift for why the auto_updater plugin
   // was dropped). Configure before start(): the stable or beta appcast per the
-  // user's opt-in (Settings → "Receive beta updates") and daily scheduled
-  // checks. A scheduled find never shows UI or takes focus; it only lights up
-  // the tray's "Update Available…" item (pendingUpdateProvider, wired by
-  // AppUpdater.init). The tray's "Check for Updates…" stays a user-initiated,
+  // user's opt-in (Settings → "Receive beta updates") and a scheduled check
+  // every 6 hours (a daily check left a release unseen for up to a day). A
+  // scheduled find never shows UI or takes focus; it only lights up the
+  // tray's "Update Available…" item and turns the ring blue
+  // (pendingUpdateProvider, wired by AppUpdater.init). The tray's "Check for Updates…" stays a user-initiated,
   // focused Sparkle flow.
   AppUpdater.init(container);
   final beta = prefs.getBool(kBetaUpdatesPref) ?? false;
   await AppUpdater.setFeedURL(appcastUrlFor(beta));
-  await AppUpdater.setScheduledCheckInterval(86400);
+  await AppUpdater.setScheduledCheckInterval(6 * 60 * 60);
   await AppUpdater.start();
 
   // Register the login-item handle so the Settings toggle can enable/disable
