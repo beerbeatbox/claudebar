@@ -237,6 +237,15 @@ class CliUsageSource {
     // Signed in on paper, but the CLI itself says the login is no good — a
     // revoked token it hasn't wiped yet.
     if (mentionsSignIn(reply)) return UsageError.noCredentials;
+    // The numbers ARE there, we just can't read them: a Claude Code update
+    // changed the line format. Retrying can never fix that, so say so loudly
+    // ("Update ClaudeBar?") instead of filing it as the transient noData —
+    // which is what kept the 2.1.339 format change on "will retry shortly"
+    // indefinitely.
+    if (gotReply && looksLikeUsage(reply)) {
+      Diag.log('usage lines present but unparsable — format change?');
+      return UsageError.parseFailed;
+    }
     // The CLI answered, we're signed in — it just didn't carry the numbers
     // (the print-mode /usage probe often returns its preamble before the
     // fetch lands). That's the common transient case, distinct from a genuine
@@ -281,16 +290,48 @@ class CliUsageSource {
     return _signInMarkers.any(lower.contains);
   }
 
+  /// A usage heading (`Current session…` / `Current week…`) or a `NN% used`
+  /// figure — the marks of a reply that carried usage numbers, as opposed to
+  /// the preamble-only reply ("You are currently using your subscription…")
+  /// the probe often gets before the numbers land.
+  static final _usageMarkRe = RegExp(
+    r'^\s*current (session|week)\b|\d+(?:\.\d+)?\s*% used',
+    multiLine: true,
+    caseSensitive: false,
+  );
+
+  /// True when [reply] carries usage lines, whether or not they parse.
+  @visibleForTesting
+  static bool looksLikeUsage(String reply) => _usageMarkRe.hasMatch(reply);
+
   // ---- parsing (pure, unit-tested) ----
 
   /// One usage line, e.g. `Current session: 35% used · resets Jun 13 at
   /// 1:49am (Asia/Bangkok)` — the resets clause and the per-model lines are
   /// optional.
+  ///
+  /// Everything after "% used" is captured as one tail of `·`-separated
+  /// clauses and searched for the resets clause, rather than expecting it
+  /// right after the percent. Claude Code 2.1.339 slipped a progress clause
+  /// in between (`6% used · 31m of 5h · resets …`, `· day 7 of 7 ·`), and the
+  /// old anchored pattern then matched no line at all — every probe read as
+  /// "answered but no usage" and the menu bar sat at `--%`. Unknown clauses
+  /// are now simply skipped.
   static final _lineRe = RegExp(
     r'^Current (session|week \(([^)]+)\)):\s*(\d+(?:\.\d+)?)% used'
-    r'(?:\s*·\s*resets\s+(.+?))?\s*$',
+    r'([^\n]*)$',
     multiLine: true,
   );
+
+  /// The `resets …` phrase among a usage line's trailing `·` clauses, or null.
+  static String? _resetsClause(String? tail) {
+    if (tail == null) return null;
+    for (final clause in tail.split('·')) {
+      final m = RegExp(r'^\s*resets\s+(.+?)\s*$').firstMatch(clause);
+      if (m != null) return m.group(1);
+    }
+    return null;
+  }
 
   /// Parses the human text inside the JSON envelope's `result` field into a
   /// snapshot, or null when the expected session/weekly lines are absent
@@ -309,7 +350,7 @@ class CliUsageSource {
       final qualifier = m.group(2)?.trim();
       final percent =
           (double.tryParse(m.group(3)!) ?? 0).clamp(0, 100).toDouble();
-      final resetsAt = _parseReset(m.group(4), now);
+      final resetsAt = _parseReset(_resetsClause(m.group(4)), now);
 
       UsageWindow window(String label) =>
           UsageWindow(percent: percent, resetsAt: resetsAt, label: label);

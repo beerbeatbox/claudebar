@@ -64,6 +64,36 @@ void main() {
       expect(snap.fetchedAt, now);
     });
 
+    test('parses lines carrying an elapsed-time clause (claude 2.1.339)', () {
+      // Verbatim `result` lines from claude 2.1.339 on 2026-12-12: a progress
+      // clause ("31m of 5h", "day 7 of 7") now sits between "% used" and the
+      // resets clause, and per-model lines dropped the " only" suffix.
+      final dec = DateTime(2026, 12, 12, 18, 0);
+      const text =
+          'You are currently using your subscription to power your Claude Code usage\n'
+          '\n'
+          'Current session: 6% used · 31m of 5h · resets Dec 12 at 10:30pm (Asia/Bangkok)\n'
+          'Current week (all models): 16% used · day 7 of 7 · resets Dec 13 at 2am (Asia/Bangkok)\n'
+          'Current week (Fable): 0% used · resets Dec 13 at 2am (Asia/Bangkok)\n';
+      final snap = CliUsageSource.parseUsageText(text, plan: 'Max', now: dec);
+      expect(snap, isNotNull);
+      expect(snap!.session.percent, closeTo(6, 0.01));
+      expect(snap.session.resetsAt, DateTime(2026, 12, 12, 22, 30));
+      expect(snap.weekly.percent, closeTo(16, 0.01));
+      expect(snap.weekly.resetsAt, DateTime(2026, 12, 13, 2, 0));
+      expect(snap.models.single.label, 'Fable · weekly');
+      expect(snap.models.single.resetsAt, DateTime(2026, 12, 13, 2, 0));
+    });
+
+    test('tolerates an unknown clause with no resets clause after it', () {
+      const text = 'Current session: 6% used · 31m of 5h\n'
+          'Current week (all models): 16% used · day 7 of 7';
+      final snap = CliUsageSource.parseUsageText(text, plan: 'Max', now: now);
+      expect(snap!.session.percent, closeTo(6, 0.01));
+      expect(snap.session.resetsAt, isNull);
+      expect(snap.weekly.percent, closeTo(16, 0.01));
+    });
+
     test('parses an Opus-only weekly line and pm times', () {
       const text = 'Current session: 12% used · resets Jun 12 at 11:30pm (UTC)\n'
           'Current week (all models): 40% used\n'
@@ -257,6 +287,37 @@ void main() {
         status: const CliOutput(0, signedIn),
       );
       expect((await source.fetch()).error?.kind, UsageErrorKind.noData);
+    });
+
+    // The regression behind the 2.1.339 outage: the reply carried the usage
+    // lines in a shape the parser didn't know, and since the CLI "answered"
+    // it was filed as the transient noData — "ClaudeBar will retry shortly",
+    // forever. Usage lines that don't parse are a format change: parseFailed,
+    // so the popover says "Update ClaudeBar?" from the first failed probe.
+    test('usage lines in an unknown shape are parseFailed, not noData',
+        () async {
+      final source = sourceWith(
+        usage: CliOutput(
+          0,
+          envelope('You are currently using your subscription to power your '
+              'Claude Code usage\n\n'
+              'Current session · 6% used · resets Dec 12 at 10:30pm (X)\n'
+              'Current week · all models · 16% used'),
+        ),
+        status: const CliOutput(0, signedIn),
+      );
+      expect((await source.fetch()).error?.kind, UsageErrorKind.parseFailed);
+    });
+
+    test('a "% used" figure under a new heading is parseFailed too', () async {
+      final source = sourceWith(
+        usage: CliOutput(
+          0,
+          envelope('Session (5h): 6% used\nWeek (all models): 16% used'),
+        ),
+        status: const CliOutput(0, signedIn),
+      );
+      expect((await source.fetch()).error?.kind, UsageErrorKind.parseFailed);
     });
 
     test('a CLI that calls its own login dead reads as signed out', () async {
