@@ -1,3 +1,4 @@
+import '../models/usage_provider.dart';
 import '../models/usage_window.dart';
 import '../settings/prefs.dart';
 import '../state/usage_controller.dart';
@@ -55,4 +56,25 @@ String windowLine(UsageWindow w, {DateTime? now}) {
   final reset = Fmt.resets(w.resetsAt, now: now);
   final base = '${w.label}: ${Fmt.pct(w.percent)}';
   return reset == null ? base : '$base · ${reset.toLowerCase()}';
+}
+
+/// Hover text while both providers show: one line each, e.g.
+/// "Claude — Session · 5h: 40% · resets in 3h 16m".
+String dualToolTip({
+  required UsageState claude,
+  required UsageState codex,
+  required MenuBarMetric claudeMetric,
+  required MenuBarMetric codexMetric,
+  DateTime? now,
+}) {
+  String line(UsageProvider p, UsageState s, MenuBarMetric metric) {
+    final w = s.snapshot?.windowFor(weekly: metric == MenuBarMetric.weekly);
+    if (w == null) return '${p.displayName} — ${s.error?.staleReason ?? 'no reading'}';
+    return '${p.displayName} — ${windowLine(w, now: now)}';
+  }
+
+  return [
+    line(UsageProvider.claude, claude, claudeMetric),
+    line(UsageProvider.codex, codex, codexMetric),
+  ].join('\n');
 }

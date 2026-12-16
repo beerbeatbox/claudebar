@@ -4,7 +4,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
+import '../models/usage_provider.dart';
 import '../settings/prefs.dart';
+import '../ui/provider_logo.dart';
 import '../ui/tokens.dart';
 
 /// How long a usage window runs, reset to reset.
@@ -229,6 +231,167 @@ Future<CompactGlyph> renderCompactGlyph({
     paragraph,
     Offset((width - textWidth) / 2, baseline - paragraph.alphabeticBaseline),
   );
+
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(
+    (width * scale).round(),
+    (height * scale).round(),
+  );
+  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  picture.dispose();
+  return CompactGlyph(
+    png: data!.buffer.asUint8List(),
+    width: width,
+    height: height,
+  );
+}
+
+/// A row's bar color in the two-row glyph: the provider's own color at a
+/// normal level, amber/red near the limit, grey for a stale reading. (A
+/// pending update tints the tracks instead — see [trayTrackColor].)
+Color trayRowColor({
+  required double percent,
+  required bool stale,
+  required Color base,
+  required ClaudeTokens tokens,
+}) {
+  if (stale) return tokens.text3;
+  return levelColor(percent, tokens, base: base);
+}
+
+/// One row of the two-row glyph.
+class DualRow {
+  const DualRow({
+    required this.provider,
+    required this.percent,
+    required this.color,
+    required this.elapsed,
+    required this.label,
+  });
+
+  final UsageProvider provider;
+  final double percent;
+  final Color color;
+
+  /// Share of the window gone (see [windowElapsed]); null = no tick.
+  final double? elapsed;
+
+  /// The countdown (or "Ready", "Sign in"…), right-aligned.
+  final String label;
+}
+
+/// Renders the two-row menu-bar glyph shown while Codex has a reading:
+/// [top] (Claude) over [bottom] (Codex), each row a logo, a usage bar with
+/// the compact glyph's time tick, and a small countdown — both providers at
+/// a glance in about the width of the ring and its title.
+Future<CompactGlyph> renderDualGlyph({
+  required DualRow top,
+  required DualRow bottom,
+  required Color track,
+  required Color textColor,
+  double scale = 3,
+  String fontFamily = '.AppleSystemUIFont',
+}) async {
+  // Points. The 22pt icon splits into two 11pt rows.
+  const double height = 22;
+  const double minWidth = 72;
+  const double fontSize = 9;
+  const double logoSize = 9;
+  const double barLeft = 12;
+  const double barWidth = 30;
+  const double barHeight = 4;
+  const double labelGap = 4;
+  const rowMid = [5.5, 16.5];
+
+  ui.Paragraph paragraph(String text) {
+    final builder = ui.ParagraphBuilder(ui.ParagraphStyle(
+      fontFamily: fontFamily,
+      fontSize: fontSize,
+      fontWeight: FontWeight.w500,
+    ))
+      ..pushStyle(ui.TextStyle(
+        color: textColor,
+        fontFamily: fontFamily,
+        fontSize: fontSize,
+        fontWeight: FontWeight.w500,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ))
+      ..addText(text);
+    final p = builder.build()
+      ..layout(const ui.ParagraphConstraints(width: double.infinity));
+    p.layout(ui.ParagraphConstraints(width: p.maxIntrinsicWidth.ceilToDouble() + 1));
+    return p;
+  }
+
+  final rows = [top, bottom];
+  final labels = [for (final r in rows) paragraph(r.label)];
+  final labelWidth =
+      labels.map((p) => p.maxIntrinsicWidth).reduce(math.max);
+  final width =
+      math.max(minWidth, barLeft + barWidth + labelGap + labelWidth).ceilToDouble();
+
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  canvas.scale(scale);
+
+  for (var i = 0; i < rows.length; i++) {
+    final row = rows[i];
+    final mid = rowMid[i];
+
+    paintProviderLogo(
+      canvas,
+      row.provider,
+      Rect.fromLTWH(0, mid - logoSize / 2, logoSize, logoSize),
+      textColor,
+    );
+
+    final bar = Rect.fromLTWH(barLeft, mid - barHeight / 2, barWidth, barHeight);
+    final barShape =
+        RRect.fromRectAndRadius(bar, const Radius.circular(barHeight / 2));
+    canvas.drawRRect(barShape, Paint()..color = track);
+    final used = row.percent.clamp(0, 100) / 100;
+    if (used > 0) {
+      canvas.save();
+      canvas.clipRRect(barShape);
+      canvas.drawRect(
+        Rect.fromLTWH(bar.left, bar.top, bar.width * used, bar.height),
+        Paint()..color = row.color,
+      );
+      canvas.restore();
+    }
+
+    final elapsed = row.elapsed;
+    if (elapsed != null) {
+      // Same tick as the compact glyph: a text-colored line set off from the
+      // fill by a cleared gap either side.
+      const tickHalf = 0.75;
+      const gapHalf = 1.75;
+      const overhang = 1.5;
+      final x = (bar.left + bar.width * elapsed.clamp(0.0, 1.0))
+          .clamp(bar.left + tickHalf, bar.right - tickHalf)
+          .toDouble();
+      canvas.drawRect(
+        Rect.fromLTRB(x - gapHalf, bar.top - overhang - 0.5, x + gapHalf,
+            bar.bottom + overhang + 0.5),
+        Paint()..blendMode = BlendMode.clear,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(
+              x - tickHalf, bar.top - overhang, x + tickHalf, bar.bottom + overhang),
+          const Radius.circular(tickHalf),
+        ),
+        Paint()..color = textColor,
+      );
+    }
+
+    final label = labels[i];
+    canvas.drawParagraph(
+      label,
+      Offset(width - label.maxIntrinsicWidth, mid - label.height / 2),
+    );
+  }
 
   final picture = recorder.endRecording();
   final image = await picture.toImage(

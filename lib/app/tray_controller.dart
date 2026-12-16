@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tray_manager/tray_manager.dart';
 
+import '../models/usage_provider.dart';
 import '../settings/prefs.dart';
 import '../state/sign_in_controller.dart';
 import '../state/usage_controller.dart';
@@ -67,6 +68,9 @@ class TrayController with TrayListener {
     container.listen(settingsProvider, (_, __) => _rebuild(), fireImmediately: false);
     container.listen(pendingUpdateProvider, (_, __) => _rebuild(), fireImmediately: false);
     container.listen(signInControllerProvider, (_, __) => _rebuild(), fireImmediately: false);
+    container.listen(_codexUsage, (_, __) => _rebuild(), fireImmediately: false);
+    container.listen(_codexSignIn, (_, __) => _rebuild(), fireImmediately: false);
+    container.listen(codexVisibleProvider, (_, __) => _rebuild(), fireImmediately: false);
 
     // The title carries a minute-granular reset countdown, so tick it along
     // between refreshes (design mockup variant G: ring + "2h14m"). The tick
@@ -74,9 +78,16 @@ class TrayController with TrayListener {
     _countdownTimer = Timer.periodic(const Duration(minutes: 1), (_) => _tick());
   }
 
+  static final _codexUsage = usageControllerFamily(UsageProvider.codex);
+  static final _codexSignIn = signInControllerFamily(UsageProvider.codex);
+
   Future<void> _rebuild() async {
     final state = container.read(usageControllerProvider);
     final settings = container.read(settingsProvider);
+    if (container.read(codexVisibleProvider)) {
+      await _rebuildDual(state, settings);
+      return;
+    }
     final label = menuBarTitle(
       state: state,
       metric: settings.metric,
@@ -93,6 +104,60 @@ class TrayController with TrayListener {
     await trayManager.setContextMenu(_menu(state));
   }
 
+  /// Both providers at once: the two-row glyph, no title (the countdowns are
+  /// in the glyph), and a two-line tooltip.
+  Future<void> _rebuildDual(UsageState claude, Settings settings) async {
+    final codex = container.read(_codexUsage);
+    final dark = WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+        Brightness.dark;
+    final t = dark ? ClaudeTokens.dark : ClaudeTokens.light;
+    final updatePending = container.read(pendingUpdateProvider) != null;
+    final now = DateTime.now();
+
+    DualRow row(UsageProvider p, UsageState s, MenuBarMetric metric,
+        bool signingIn) {
+      final w = s.snapshot?.windowFor(weekly: metric == MenuBarMetric.weekly);
+      final percent = w?.percent ?? 0;
+      return DualRow(
+        provider: p,
+        percent: percent,
+        color: trayRowColor(
+          percent: percent,
+          stale: s.snapshot?.stale ?? false,
+          base: t.providerColor(p),
+          tokens: t,
+        ),
+        elapsed: windowElapsed(
+          resetsAt: w?.resetsAt,
+          length: w?.length ?? windowLength(metric),
+          now: now,
+        ),
+        label: menuBarTitle(
+            state: s, metric: metric, signingIn: signingIn, now: now),
+      );
+    }
+
+    final glyph = await renderDualGlyph(
+      top: row(UsageProvider.claude, claude, settings.metric,
+          container.read(signInControllerProvider).inProgress),
+      bottom: row(UsageProvider.codex, codex, settings.codexMetric,
+          container.read(_codexSignIn).inProgress),
+      track: trayTrackColor(dark: dark, updatePending: updatePending, tokens: t),
+      textColor: t.text1,
+    );
+    await _setIcon(glyph.png, glyph.height.round());
+    await _setIconSize(glyph);
+    await trayManager.setTitle('');
+    await trayManager.setToolTip(dualToolTip(
+      claude: claude,
+      codex: codex,
+      claudeMetric: settings.metric,
+      codexMetric: settings.codexMetric,
+      now: now,
+    ));
+    await trayManager.setContextMenu(_menu(claude));
+  }
+
   /// Minute tick: keep the status item alive, then refresh its countdown. If
   /// macOS has silently dropped the item (a Control Center eviction when the
   /// menu bar is full, with no display event to catch), recreate it instead.
@@ -101,6 +166,7 @@ class TrayController with TrayListener {
     // this second nudge costs nothing (it no-ops until the interval is up) and
     // means a tick that survived App Nap also pulls the reading forward.
     container.read(usageControllerProvider.notifier).refreshIfDue();
+    container.read(_codexUsage.notifier).refreshIfDue();
     if (!_recovering && await _trayMissing()) {
       await _recover('self-heal');
     } else {
@@ -254,6 +320,10 @@ class TrayController with TrayListener {
     );
     // tray_manager only makes square icons; widen it natively afterwards.
     await _setIcon(glyph.png, glyph.height.round());
+    await _setIconSize(glyph);
+  }
+
+  Future<void> _setIconSize(CompactGlyph glyph) async {
     try {
       final found =
           await _recoveryChannel.invokeMethod<bool>('setIconSize', <String, dynamic>{
@@ -300,14 +370,27 @@ class TrayController with TrayListener {
     }
 
     // Signed out: the fix is one click away, right here in the menu.
-    final signIn = container.read(signInControllerProvider);
-    if (signIn.inProgress) {
-      items.add(_readonly(signIn.phase == SignInPhase.terminal
-          ? 'Signing in — finish in Terminal…'
-          : 'Signing in — finish in your browser…'));
-      items.add(MenuItem(key: 'cancel-sign-in', label: 'Cancel Sign-in'));
-    } else if (state.needsSignIn) {
-      items.add(MenuItem(key: 'sign-in', label: 'Sign in to Claude Code…'));
+    _signInItems(items, UsageProvider.claude, state);
+
+    // Codex, when it's switched on and installed.
+    final codex = container.read(_codexUsage);
+    if (container.read(settingsProvider).showCodex &&
+        container.read(codexInstalledProvider)) {
+      items.add(MenuItem.separator());
+      final cs = codex.snapshot;
+      if (cs != null) {
+        for (final w in [cs.session, cs.weekly, ...cs.models]) {
+          if (w != null) items.add(_readonly('Codex ${windowLine(w)}'));
+        }
+        items.add(_readonly('Codex plan: ${cs.plan}'));
+        if (cs.stale) {
+          items.add(_readonly(
+              '${codex.error?.staleReason ?? 'Offline'} — last sync ${Fmt.updated(cs.fetchedAt).substring(8)}'));
+        }
+      } else if (codex.error != null) {
+        items.add(_readonly(codex.error!.title));
+      }
+      _signInItems(items, UsageProvider.codex, codex);
     }
 
     items.add(MenuItem.separator());
@@ -333,6 +416,21 @@ class TrayController with TrayListener {
 
   MenuItem _readonly(String label) => MenuItem(label: label, disabled: true);
 
+  /// "Sign in to …" for a signed-out CLI, or the progress + Cancel of one
+  /// already running.
+  void _signInItems(List<MenuItem> items, UsageProvider p, UsageState state) {
+    final signIn = container.read(signInControllerFamily(p));
+    final suffix = p == UsageProvider.claude ? '' : '-${p.name}';
+    if (signIn.inProgress) {
+      items.add(_readonly(signIn.phase == SignInPhase.terminal
+          ? 'Signing in to ${p.cliName} — finish in Terminal…'
+          : 'Signing in to ${p.cliName} — finish in your browser…'));
+      items.add(MenuItem(key: 'cancel-sign-in$suffix', label: 'Cancel Sign-in'));
+    } else if (state.needsSignIn) {
+      items.add(MenuItem(key: 'sign-in$suffix', label: 'Sign in to ${p.cliName}…'));
+    }
+  }
+
   // ---- TrayListener ----
 
   @override
@@ -342,6 +440,7 @@ class TrayController with TrayListener {
     container
         .read(usageControllerProvider.notifier)
         .refreshIfDue(userLooking: true);
+    container.read(_codexUsage.notifier).refreshIfDue(userLooking: true);
     popover.toggle();
   }
 
@@ -355,10 +454,12 @@ class TrayController with TrayListener {
         container
             .read(usageControllerProvider.notifier)
             .refreshIfDue(userLooking: true);
+        container.read(_codexUsage.notifier).refreshIfDue(userLooking: true);
         popover.show();
         break;
       case 'refresh':
         container.read(usageControllerProvider.notifier).refresh();
+        container.read(_codexUsage.notifier).refresh();
         break;
       case 'sign-in':
         // The CLI opens the browser itself; no popover needed (it would hide
@@ -367,6 +468,12 @@ class TrayController with TrayListener {
         break;
       case 'cancel-sign-in':
         container.read(signInControllerProvider.notifier).cancel();
+        break;
+      case 'sign-in-codex':
+        container.read(_codexSignIn.notifier).signIn();
+        break;
+      case 'cancel-sign-in-codex':
+        container.read(_codexSignIn.notifier).cancel();
         break;
       case 'check-updates':
         // User-initiated: Sparkle activates the app so its dialog surfaces even
