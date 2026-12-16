@@ -10,6 +10,9 @@ It asks your installed **Claude Code CLI** for the numbers (`claude -p
 touches your credentials, the Keychain, or the network itself — Claude Code
 answers with its own token, in its own process.
 
+Use **Codex** too? ClaudeBar shows its usage alongside Claude's — see
+[Codex usage](#codex-usage).
+
 ---
 
 ## Requirements & toolchain
@@ -75,6 +78,30 @@ example, if the page asks you to paste a code). Either way the new token goes
 into Claude Code's own Keychain item, written by the CLI; ClaudeBar never
 reads or writes it.
 
+### Codex usage
+
+If the Codex CLI is on this Mac, ClaudeBar shows Codex's usage under Claude's:
+the menu bar becomes two rows (logo · usage bar with time tick · countdown,
+Claude on top, Codex in teal below) and the popover gets a Codex card. With no
+Codex CLI nothing changes — no row, no card, no Settings section.
+
+- **Where it looks:** `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`,
+  the CLI bundled inside `ChatGPT.app` / `Codex.app`
+  (`Contents/Resources/codex-cli/bin/codex`), and once per run your login
+  shell's `command -v codex`. Re-checked on every probe, so installing Codex
+  later is picked up without a restart.
+- **What it runs:** `codex app-server`, a local JSON-RPC process, asked for
+  `account/rateLimits/read` and `account/read`, then stopped (20 s timeout,
+  SIGTERM then SIGKILL). Codex answers with its own login, in its own
+  process; ClaudeBar never reads or writes Codex's credentials. Its first
+  probe waits 15 s after launch so the two CLIs never start together.
+- **Windows:** Codex reports windows by length, not by name, so a 5 h window
+  is "Session" and a 7 d one "Weekly" — some plans have only the weekly one,
+  and the Session choice then falls back to it.
+- **Settings:** a Session/Weekly choice per provider, and **Show Codex** to
+  hide it and stop probing entirely. Signed out of Codex? Its card offers
+  **Sign in…** (`codex login`), like Claude's.
+
 ---
 
 ## Architecture
@@ -87,19 +114,22 @@ lib/
 │   ├── tray_controller.dart    # status-item title (%) + context menu
 │   └── measure_size.dart       # size the window to its content
 ├── data/
-│   └── cli_usage_source.dart   # spawn `claude -p "/usage"` → UsageSnapshot, classify failures; `claude auth login`
-├── models/                     # usage_window, usage_snapshot, usage_error
+│   ├── usage_source.dart       # the interface both CLIs implement
+│   ├── cli_usage_source.dart   # spawn `claude -p "/usage"` → UsageSnapshot, classify failures; `claude auth login`
+│   └── codex_usage_source.dart # `codex app-server` rate limits → UsageSnapshot; `codex login`
+├── models/                     # usage_provider, usage_window, usage_snapshot, usage_error
 ├── state/
-│   ├── usage_controller.dart   # Riverpod Notifier: refresh timer + snapshot/error
-│   └── sign_in_controller.dart # "Sign in…" for a signed-out CLI → refresh on success
+│   ├── usage_controller.dart   # Riverpod Notifier family (one per provider): refresh timer + snapshot/error
+│   └── sign_in_controller.dart # "Sign in…" for a signed-out CLI → refresh on success (per provider)
 ├── settings/
-│   └── prefs.dart              # interval, menu-bar metric, launch-at-login
-└── ui/                         # tokens, popover_panel, meter_row, plan_badge, settings_panel
+│   └── prefs.dart              # interval, menu-bar metric per provider, Show Codex, launch-at-login
+└── ui/                         # tokens, popover_panel, provider_card, provider_logo, status_widgets, plan_badge, settings_panel
 ```
 
-State management is **Riverpod** (house style). One `UsageController` owns the
-refresh timer and the latest `UsageSnapshot`/error; both the tray and the
-popover listen to it.
+State management is **Riverpod** (house style). Each provider has its own
+`UsageController` (`usageControllerFamily`), which owns its refresh timer and
+latest `UsageSnapshot`/error, so one CLI failing or backing off never holds up
+the other; both the tray and the popover listen to them.
 
 `macos/Runner/Info.plist` sets `LSUIElement = true` (no Dock icon). The
 entitlements have **App Sandbox OFF** (`com.apple.security.network.client`
