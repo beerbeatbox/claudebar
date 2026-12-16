@@ -2,7 +2,7 @@ name: claude_usage_bar
 description: "ClaudeBar — a macOS menu-bar app that shows your Claude usage as a live percentage."
 publish_to: "none"
 
-version: 1.11.0+32
+version: 1.12.0+33
 
 environment:
   sdk: ^3.7.0
