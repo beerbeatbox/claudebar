@@ -48,6 +48,20 @@
     <description>Most recent ClaudeBar updates (beta channel).</description>
     <language>en</language>
     <item>
+      <title>Version 1.12.0</title>
+      <sparkle:version>33</sparkle:version>
+      <sparkle:shortVersionString>1.12.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>12.0.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[ <ul><li>**ขีดเวลาบอกจังหวะการใช้ด้วยสี** — ขีดบนบาร์ usage เป็นสีเหลืองเมื่อใช้ใกล้ทันเวลาที่ผ่านไป (ห่างไม่ถึง 10 จุด) และเป็นสีแดงเมื่อใช้แซงเวลาไปแล้ว แปลว่าถ้าใช้แบบนี้ต่อจะชนลิมิตก่อน reset มีทั้งใน menu bar และ popover</li><li>โลโก้หน้าแถวใน menu bar เปลี่ยนเป็นโลโก้จริงของ Claude และ ChatGPT สีขาวดำตามธีมของ Mac ส่วนหัวการ์ดใน popover ก็ใช้โลโก้เดียวกัน</li><li>เพิ่มสวิตช์ Show logos ใน Settings ไว้ซ่อนโลโก้ใน menu bar ให้ไอคอนแคบลง</li></ul> ]]></description>
+      <pubDate>Wed, 16 Dec 2026 12:23:31 +0000</pubDate>
+      <enclosure
+        url="https://github.com/beerbeatbox/claudebar/releases/download/v1.12.0/ClaudeBar-1.12.0.zip"
+        sparkle:os="macos"
+        sparkle:edSignature="P+VgXu7v8Zds6IpamMEqSyrSBJccstvU5WyVTN6GiOJnvNKxEIvKwGDMWJeNosSP1MTB0WHL9Tgvg5PVGQn4Cg=="
+        length="17794462"
+        type="application/octet-stream" />
+    </item>
+    <item>
       <title>Version 1.11.0</title>
       <sparkle:version>32</sparkle:version>
       <sparkle:shortVersionString>1.11.0</sparkle:shortVersionString>
