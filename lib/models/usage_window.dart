@@ -10,9 +10,14 @@ class UsageWindow {
   /// Display label, e.g. "Session", "Weekly", "Opus · weekly".
   final String label;
 
+  /// How long the window runs, reset to reset — what the time tick on its bar
+  /// measures against. Null when the source doesn't say (no tick then).
+  final Duration? length;
+
   const UsageWindow({
     required this.percent,
     this.resetsAt,
     required this.label,
+    this.length,
   });
 }

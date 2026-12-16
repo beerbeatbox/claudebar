@@ -278,8 +278,8 @@ class UsageController extends Notifier<UsageState> {
     if (result.isOk) {
       final fresh = result.snapshot!;
       _failures = 0;
-      Diag.log('refresh ok: session ${fresh.session.percent.round()}% '
-          'weekly ${fresh.weekly.percent.round()}%');
+      Diag.log('refresh ok: session ${fresh.session?.percent.round()}% '
+          'weekly ${fresh.weekly?.percent.round()}%');
       state = UsageState(snapshot: fresh, loading: false);
       _lock(_cooldown);
     } else {

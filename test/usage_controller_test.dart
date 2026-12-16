@@ -199,7 +199,7 @@ void main() {
     final state = container.read(usageControllerProvider);
     expect(cli.calls, 2);
     expect(state.error, isNull);
-    expect(state.snapshot?.session.percent, 35);
+    expect(state.snapshot?.session?.percent, 35);
   });
 
   // The fetch gate means a noData reply is the latest reading the CLI can give,

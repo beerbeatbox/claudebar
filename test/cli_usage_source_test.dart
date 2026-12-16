@@ -51,11 +51,11 @@ void main() {
       final snap =
           CliUsageSource.parseUsageText(sample, plan: 'Max', now: now);
       expect(snap, isNotNull);
-      expect(snap!.session.percent, closeTo(35, 0.01));
-      expect(snap.session.resetsAt, DateTime(2026, 6, 13, 1, 49));
-      expect(snap.session.label, 'Session · 5h');
-      expect(snap.weekly.percent, closeTo(28, 0.01));
-      expect(snap.weekly.resetsAt, DateTime(2026, 6, 14, 1, 59));
+      expect(snap!.session!.percent, closeTo(35, 0.01));
+      expect(snap.session!.resetsAt, DateTime(2026, 6, 13, 1, 49));
+      expect(snap.session!.label, 'Session · 5h');
+      expect(snap.weekly!.percent, closeTo(28, 0.01));
+      expect(snap.weekly!.resetsAt, DateTime(2026, 6, 14, 1, 59));
       expect(snap.models, hasLength(1));
       expect(snap.models.single.label, 'Sonnet · weekly');
       expect(snap.models.single.percent, closeTo(0, 0.01));
@@ -77,10 +77,10 @@ void main() {
           'Current week (Fable): 0% used · resets Dec 13 at 2am (Asia/Bangkok)\n';
       final snap = CliUsageSource.parseUsageText(text, plan: 'Max', now: dec);
       expect(snap, isNotNull);
-      expect(snap!.session.percent, closeTo(6, 0.01));
-      expect(snap.session.resetsAt, DateTime(2026, 12, 12, 22, 30));
-      expect(snap.weekly.percent, closeTo(16, 0.01));
-      expect(snap.weekly.resetsAt, DateTime(2026, 12, 13, 2, 0));
+      expect(snap!.session!.percent, closeTo(6, 0.01));
+      expect(snap.session!.resetsAt, DateTime(2026, 12, 12, 22, 30));
+      expect(snap.weekly!.percent, closeTo(16, 0.01));
+      expect(snap.weekly!.resetsAt, DateTime(2026, 12, 13, 2, 0));
       expect(snap.models.single.label, 'Fable · weekly');
       expect(snap.models.single.resetsAt, DateTime(2026, 12, 13, 2, 0));
     });
@@ -89,9 +89,9 @@ void main() {
       const text = 'Current session: 6% used · 31m of 5h\n'
           'Current week (all models): 16% used · day 7 of 7';
       final snap = CliUsageSource.parseUsageText(text, plan: 'Max', now: now);
-      expect(snap!.session.percent, closeTo(6, 0.01));
-      expect(snap.session.resetsAt, isNull);
-      expect(snap.weekly.percent, closeTo(16, 0.01));
+      expect(snap!.session!.percent, closeTo(6, 0.01));
+      expect(snap.session!.resetsAt, isNull);
+      expect(snap.weekly!.percent, closeTo(16, 0.01));
     });
 
     test('parses an Opus-only weekly line and pm times', () {
@@ -99,8 +99,8 @@ void main() {
           'Current week (all models): 40% used\n'
           'Current week (Opus only): 7.5% used';
       final snap = CliUsageSource.parseUsageText(text, plan: 'Max', now: now);
-      expect(snap!.session.resetsAt, DateTime(2026, 6, 12, 23, 30));
-      expect(snap.weekly.resetsAt, isNull);
+      expect(snap!.session!.resetsAt, DateTime(2026, 6, 12, 23, 30));
+      expect(snap.weekly!.resetsAt, isNull);
       expect(snap.models.single.label, 'Opus · weekly');
       expect(snap.models.single.percent, closeTo(7.5, 0.01));
     });
@@ -128,7 +128,7 @@ void main() {
           'Current week (all models): 2% used\n'
           'Current week (Small only): 3% used';
       final snap = CliUsageSource.parseUsageText(text, plan: 'Max', now: now);
-      expect(snap!.weekly.percent, closeTo(2, 0.01));
+      expect(snap!.weekly!.percent, closeTo(2, 0.01));
       expect(snap.models.single.label, 'Small · weekly');
     });
 
@@ -137,24 +137,24 @@ void main() {
       const text = 'Current session: 1% used · resets Dec 31 at 2:00am (X)\n'
           'Current week (all models): 2% used · resets Jan 2 at 1:00am (X)';
       final snap = CliUsageSource.parseUsageText(text, plan: 'Max', now: dec);
-      expect(snap!.session.resetsAt, DateTime(2026, 12, 31, 2, 0));
-      expect(snap.weekly.resetsAt, DateTime(2027, 1, 2, 1, 0));
+      expect(snap!.session!.resetsAt, DateTime(2026, 12, 31, 2, 0));
+      expect(snap.weekly!.resetsAt, DateTime(2027, 1, 2, 1, 0));
     });
 
     test('treats 12am as midnight', () {
       const text = 'Current session: 1% used · resets Jun 13 at 12:05am (X)\n'
           'Current week (all models): 2% used · resets Jun 13 at 12:05pm (X)';
       final snap = CliUsageSource.parseUsageText(text, plan: 'Max', now: now);
-      expect(snap!.session.resetsAt, DateTime(2026, 6, 13, 0, 5));
-      expect(snap.weekly.resetsAt, DateTime(2026, 6, 13, 12, 5));
+      expect(snap!.session!.resetsAt, DateTime(2026, 6, 13, 0, 5));
+      expect(snap.weekly!.resetsAt, DateTime(2026, 6, 13, 12, 5));
     });
 
     test('keeps the percent but drops an unrecognized resets phrase', () {
       const text = 'Current session: 9% used · resets in a little while\n'
           'Current week (all models): 2% used';
       final snap = CliUsageSource.parseUsageText(text, plan: 'Max', now: now);
-      expect(snap!.session.percent, closeTo(9, 0.01));
-      expect(snap.session.resetsAt, isNull);
+      expect(snap!.session!.percent, closeTo(9, 0.01));
+      expect(snap.session!.resetsAt, isNull);
     });
 
     test('returns null when the session or weekly line is missing', () {
@@ -361,7 +361,7 @@ void main() {
       );
       final result = await source.fetch();
       expect(result.isOk, isTrue);
-      expect(result.snapshot!.session.percent, closeTo(35, 0.01));
+      expect(result.snapshot!.session!.percent, closeTo(35, 0.01));
       expect(result.snapshot!.plan, 'Max');
     });
   });

@@ -159,13 +159,13 @@ class _UsageView extends StatelessWidget {
               message: '${error.staleReason} — showing last sync',
             ),
           MeterRow(
-            window: snapshot.session,
+            window: snapshot.session!,
             stale: snapshot.stale,
             fetchedAt: snapshot.fetchedAt,
           ),
           const SizedBox(height: 16),
           MeterRow(
-            window: snapshot.weekly,
+            window: snapshot.weekly!,
             colorize: false,
             stale: snapshot.stale,
             fetchedAt: snapshot.fetchedAt,

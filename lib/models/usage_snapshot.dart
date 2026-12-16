@@ -1,9 +1,17 @@
+import 'usage_provider.dart';
 import 'usage_window.dart';
 
-/// A full reading of the OAuth usage endpoint at a point in time (spec §8).
+/// One provider's usage at a point in time (spec §8).
 class UsageSnapshot {
-  final UsageWindow session;
-  final UsageWindow weekly;
+  /// Whose usage this is.
+  final UsageProvider provider;
+
+  /// The short (5h) window. Claude always has one; Codex may not — its plans
+  /// can carry only a weekly limit.
+  final UsageWindow? session;
+
+  /// The 7-day window, when the provider has one.
+  final UsageWindow? weekly;
 
   /// Per-model weekly windows (`Current week (<Model> only): …`), in the
   /// order the CLI printed them. Parsed generically so a plan's models —
@@ -12,7 +20,7 @@ class UsageSnapshot {
   /// error).
   final List<UsageWindow> models;
 
-  /// Plan label from `claude auth status`, e.g. "Max", "Pro".
+  /// Plan label, e.g. "Max", "Pro", "Pro Lite".
   final String plan;
 
   final DateTime fetchedAt;
@@ -21,16 +29,26 @@ class UsageSnapshot {
   final bool stale;
 
   const UsageSnapshot({
-    required this.session,
-    required this.weekly,
+    this.provider = UsageProvider.claude,
+    this.session,
+    this.weekly,
     this.models = const [],
     required this.plan,
     required this.fetchedAt,
     this.stale = false,
   });
 
+  /// The window to feature: weekly when [weekly] is asked for, else session —
+  /// falling back to the other one when the provider lacks the asked-for
+  /// window (Codex on a weekly-only plan), so a row never goes blank over a
+  /// setting the plan can't honour.
+  UsageWindow? windowFor({required bool weekly}) => weekly
+      ? (this.weekly ?? session)
+      : (session ?? this.weekly);
+
   UsageSnapshot copyWith({DateTime? fetchedAt, bool? stale}) {
     return UsageSnapshot(
+      provider: provider,
       session: session,
       weekly: weekly,
       models: models,

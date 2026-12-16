@@ -20,10 +20,9 @@ String menuBarTitle({
   if (state.needsSignIn) {
     return signingIn ? 'Signing in…' : state.error!.menuBarLabel;
   }
-  final snapshot = state.snapshot;
-  if (snapshot != null) {
-    final window =
-        metric == MenuBarMetric.weekly ? snapshot.weekly : snapshot.session;
+  final window =
+      state.snapshot?.windowFor(weekly: metric == MenuBarMetric.weekly);
+  if (window != null) {
     // The % lives in the ring, so the title carries just the countdown
     // (variant G). A fresh window has no reset clock yet (it starts on the
     // first request), so show "Ready" instead of a bare "0%"; fall back to
@@ -46,10 +45,9 @@ String menuBarToolTip({
 }) {
   final snapshot = state.snapshot;
   if (snapshot == null) return 'ClaudeBar';
-  return windowLine(
-    metric == MenuBarMetric.weekly ? snapshot.weekly : snapshot.session,
-    now: now,
-  );
+  final window = snapshot.windowFor(weekly: metric == MenuBarMetric.weekly);
+  if (window == null) return 'ClaudeBar';
+  return windowLine(window, now: now);
 }
 
 /// One window as a line of text, for the tray menu and the tooltip.

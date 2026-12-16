@@ -103,7 +103,7 @@ void main() {
     final usage = container.read(usageControllerProvider);
     expect(cli.fetches, 2, reason: 'no waiting out the error backoff');
     expect(usage.error, isNull);
-    expect(usage.snapshot?.session.percent, 35);
+    expect(usage.snapshot?.session?.percent, 35);
   });
 
   test('a failed sign-in keeps its reason for the popover', () async {

@@ -281,8 +281,9 @@ class TrayController with TrayListener {
     final snapshot = state.snapshot;
 
     if (snapshot != null) {
-      items.add(_readonly(windowLine(snapshot.session)));
-      items.add(_readonly(windowLine(snapshot.weekly)));
+      for (final window in [snapshot.session, snapshot.weekly]) {
+        if (window != null) items.add(_readonly(windowLine(window)));
+      }
       for (final window in snapshot.models) {
         items.add(_readonly(windowLine(window)));
       }

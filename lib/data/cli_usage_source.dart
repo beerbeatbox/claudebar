@@ -352,24 +352,24 @@ class CliUsageSource {
           (double.tryParse(m.group(3)!) ?? 0).clamp(0, 100).toDouble();
       final resetsAt = _parseReset(_resetsClause(m.group(4)), now);
 
-      UsageWindow window(String label) =>
-          UsageWindow(percent: percent, resetsAt: resetsAt, label: label);
+      UsageWindow window(String label, Duration length) => UsageWindow(
+          percent: percent, resetsAt: resetsAt, label: label, length: length);
 
       if (m.group(1) == 'session') {
-        session = window('Session · 5h');
+        session = window('Session · 5h', const Duration(hours: 5));
       } else if (qualifier == null) {
         continue;
       } else if (qualifier.toLowerCase() == 'all models') {
         // Matched exactly (not `contains('all')`) so a model whose name
         // happens to contain "all" can never swallow the weekly total.
-        weekly = window('Weekly · 7d');
+        weekly = window('Weekly · 7d', const Duration(days: 7));
       } else {
         // Any other qualifier is a per-model window — `Opus only`,
         // `Sonnet only`, `Fable only`, whatever the CLI prints next. The
         // label keeps the CLI's own model name, so new models surface
         // without a ClaudeBar update.
         final label = '${_stripOnly(qualifier)} · weekly';
-        models[label] = window(label);
+        models[label] = window(label, const Duration(days: 7));
       }
     }
     if (session == null || weekly == null) return null;

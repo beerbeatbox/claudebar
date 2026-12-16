@@ -1,3 +1,5 @@
+import 'usage_provider.dart';
+
 /// The distinct failure modes ClaudeBar surfaces, each mapped to a clear
 /// user-facing message and menu-bar label (spec §11).
 ///
@@ -41,7 +43,11 @@ class UsageError {
   final UsageErrorKind kind;
   final String message;
 
-  const UsageError(this.kind, this.message);
+  /// Whose CLI failed — decides the tool named in [title] and [staleReason].
+  final UsageProvider provider;
+
+  const UsageError(this.kind, this.message,
+      {this.provider = UsageProvider.claude});
 
   /// True when the fix is signing Claude Code back in — the state the popover
   /// and the tray menu offer "Sign in…" for.
@@ -68,7 +74,7 @@ class UsageError {
   String get staleReason {
     switch (kind) {
       case UsageErrorKind.cliMissing:
-        return 'CLI not found';
+        return '${provider.cliName} not found';
       case UsageErrorKind.noCredentials:
         return 'Signed out';
       case UsageErrorKind.network:
@@ -86,11 +92,13 @@ class UsageError {
   String get title {
     switch (kind) {
       case UsageErrorKind.cliMissing:
-        return 'Claude Code not found';
+        return '${provider.cliName} not found';
       case UsageErrorKind.noCredentials:
-        return 'Claude Code is signed out';
+        return '${provider.cliName} is signed out';
       case UsageErrorKind.network:
-        return 'Can’t reach Anthropic';
+        return provider == UsageProvider.claude
+            ? 'Can’t reach Anthropic'
+            : 'Can’t reach OpenAI';
       case UsageErrorKind.noData:
         return 'Usage data unavailable';
       case UsageErrorKind.parseFailed:
@@ -123,5 +131,31 @@ class UsageError {
   static const parseFailed = UsageError(
     UsageErrorKind.parseFailed,
     'Couldn’t understand Claude Code’s /usage reply — a Claude Code update may have changed its format. Check for a newer ClaudeBar.',
+  );
+
+  // ---- Codex (read through `codex app-server`) ----
+
+  static const codexCliMissing = UsageError(
+    UsageErrorKind.cliMissing,
+    'No Codex CLI was found — install the ChatGPT app or the Codex CLI to see Codex usage here.',
+    provider: UsageProvider.codex,
+  );
+
+  static const codexNoCredentials = UsageError(
+    UsageErrorKind.noCredentials,
+    'ClaudeBar reads Codex usage through the codex CLI, which isn’t signed in to ChatGPT.',
+    provider: UsageProvider.codex,
+  );
+
+  static const codexNetwork = UsageError(
+    UsageErrorKind.network,
+    'Couldn’t reach ChatGPT for Codex usage. Showing the last reading.',
+    provider: UsageProvider.codex,
+  );
+
+  static const codexParseFailed = UsageError(
+    UsageErrorKind.parseFailed,
+    'Couldn’t understand the Codex CLI’s usage reply — a Codex update may have changed it. Check for a newer ClaudeBar.',
+    provider: UsageProvider.codex,
   );
 }
