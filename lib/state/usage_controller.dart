@@ -29,18 +29,26 @@ class UsageState {
   /// is disabled — either the post-refresh cooldown or a 429 backoff window.
   final DateTime? lockedUntil;
 
+  /// The CLI answered at some point this run (anything but "not found") —
+  /// it is installed. Sticks through loading, cleared errors and a Show Codex
+  /// off/on, so what hangs off it (Codex's card and Settings section) never
+  /// blinks out while the CLI is re-read.
+  final bool cliFound;
+
   const UsageState({
     this.snapshot,
     this.error,
     this.loading = false,
     this.lockedUntil,
+    this.cliFound = false,
   });
 
   const UsageState.loading()
     : snapshot = null,
       error = null,
       loading = true,
-      lockedUntil = null;
+      lockedUntil = null,
+      cliFound = false;
 
   bool get locked =>
       lockedUntil != null && DateTime.now().isBefore(lockedUntil!);
@@ -62,6 +70,7 @@ class UsageState {
       error: clearError ? null : (error ?? this.error),
       loading: loading ?? this.loading,
       lockedUntil: clearLock ? null : (lockedUntil ?? this.lockedUntil),
+      cliFound: cliFound,
     );
   }
 }
@@ -159,6 +168,9 @@ class UsageController extends Notifier<UsageState> {
   /// Whether a first probe has been scheduled since the controller was last
   /// enabled — so a settings change that re-runs build keeps the reading.
   bool _started = false;
+
+  /// Mirrors [UsageState.cliFound] across the resets build does.
+  bool _cliFound = false;
   bool _refreshing = false;
 
   /// When the in-flight refresh started (null when none is running).
@@ -194,7 +206,7 @@ class UsageController extends Notifier<UsageState> {
       _started = false;
       _lastAttempt = null;
       _failures = 0;
-      return const UsageState();
+      return UsageState(cliFound: _cliFound);
     }
     _timer = Timer.periodic(_watchdogPeriod, (_) => refreshIfDue());
 
@@ -214,7 +226,7 @@ class UsageController extends Notifier<UsageState> {
       // switched back on in Settings, it reads right away.
       _firstProbe =
           Timer(firstRun ? codexFirstProbeDelay : Duration.zero, refresh);
-      return const UsageState();
+      return UsageState(cliFound: _cliFound);
     }
 
     // Kick off the first load after the notifier is constructed.
@@ -334,7 +346,8 @@ class UsageController extends Notifier<UsageState> {
           snapshot: provider == UsageProvider.claude
               ? _fakeSnapshot()
               : _fakeCodexSnapshot(),
-          loading: false);
+          loading: false,
+          cliFound: true);
       _lock(_cooldown);
       return;
     }
@@ -347,12 +360,13 @@ class UsageController extends Notifier<UsageState> {
     final result = await ref.read(usageSourceProvider(provider)).fetch();
     // Show Codex was switched off mid-probe: drop the answer.
     if (!ref.mounted || !_enabled) return;
+    _cliFound = result.error?.kind != UsageErrorKind.cliMissing;
     if (result.isOk) {
       final fresh = result.snapshot!;
       _failures = 0;
       _log('refresh ok: session ${fresh.session?.percent.round()}% '
           'weekly ${fresh.weekly?.percent.round()}%');
-      state = UsageState(snapshot: fresh, loading: false);
+      state = UsageState(snapshot: fresh, loading: false, cliFound: true);
       _lock(_cooldown);
     } else {
       // Keep-last-known (spec §11). For a noData failure — the CLI answered but
@@ -368,6 +382,7 @@ class UsageController extends Notifier<UsageState> {
         snapshot: fresh ? last : _stale(),
         error: err,
         loading: false,
+        cliFound: _cliFound,
       );
       _failures = transient ? 0 : _failures + 1;
       final delay = transient ? _retryDelay : _backoff();
@@ -486,14 +501,10 @@ final usageControllerFamily =
 /// Claude's controller — the name the app used before Codex arrived.
 final usageControllerProvider = usageControllerFamily(UsageProvider.claude);
 
-/// A Codex CLI is on this Mac (as far as its last probe could tell): its
-/// controller has a reading, or an error other than "not found".
-final codexInstalledProvider = Provider<bool>((ref) {
-  final s = ref.watch(usageControllerFamily(UsageProvider.codex));
-  if (s.snapshot != null) return true;
-  final kind = s.error?.kind;
-  return kind != null && kind != UsageErrorKind.cliMissing;
-});
+/// A Codex CLI is on this Mac: its last answered probe found one (see
+/// [UsageState.cliFound]).
+final codexInstalledProvider = Provider<bool>((ref) => ref.watch(
+    usageControllerFamily(UsageProvider.codex).select((s) => s.cliFound)));
 
 /// Codex gets its row in the menu bar: switched on, and it has a reading.
 final codexVisibleProvider = Provider<bool>((ref) {

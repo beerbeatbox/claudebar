@@ -260,4 +260,25 @@ void main() {
       ]);
     });
   });
+
+  // Review finding: an API-key login has no plan windows; it must not read
+  // as "Update ClaudeBar?" or as signed out.
+  test('an API-key account reads as no plan limits, hidden', () async {
+    final src = CodexUsageSource.withRpc((_) async => [
+          {
+            'id': 2,
+            'error': {'code': -32600, 'message': 'authentication required'}
+          },
+          {
+            'id': 3,
+            'result': {
+              'account': {'type': 'apiKey'}
+            }
+          },
+        ]);
+    final r = await src.fetch();
+    expect(r.error?.kind, UsageErrorKind.cliMissing);
+    expect(r.error, UsageError.codexApiKey);
+    expect(r.error!.needsSignIn, isFalse);
+  });
 }

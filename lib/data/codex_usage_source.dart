@@ -105,6 +105,15 @@ class CodexUsageSource implements UsageSource {
         accountResult['account'] == null) {
       return const CliUsageResult.fail(UsageError.codexNoCredentials);
     }
+    // An API-key login has no ChatGPT plan, so no windows to show — and its
+    // rate-limit reply would otherwise read as "update ClaudeBar".
+    final accountType = accountResult is Map && accountResult['account'] is Map
+        ? accountResult['account']['type']
+        : null;
+    if (accountType is String && accountType.toLowerCase() != 'chatgpt') {
+      Diag.log('codex: signed in with $accountType — no plan limits');
+      return const CliUsageResult.fail(UsageError.codexApiKey);
+    }
 
     final error = limits?['error'];
     if (error != null) {

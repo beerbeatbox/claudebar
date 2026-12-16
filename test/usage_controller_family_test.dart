@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:claude_usage_bar/data/cli_usage_source.dart';
 import 'package:claude_usage_bar/data/codex_usage_source.dart';
 import 'package:claude_usage_bar/data/usage_source.dart';
@@ -43,6 +45,24 @@ class _Codex extends CodexUsageSource {
     signIns++;
     return SignInResult.signedIn;
   }
+}
+
+/// Codex whose probes hang until [answer] is called — to look at the state
+/// while a probe is in flight.
+class _SlowCodex extends CodexUsageSource {
+  _SlowCodex(this.result) : super();
+  CliUsageResult result;
+  Completer<CliUsageResult>? _pending;
+  @override
+  Future<CliUsageResult> fetch() {
+    _pending = Completer();
+    return _pending!.future;
+  }
+
+  void answer() => _pending?.complete(result);
+
+  @override
+  Future<SignInResult> signIn() async => SignInResult.signedIn;
 }
 
 final _codexOk = CliUsageResult.ok(UsageSnapshot(
@@ -185,6 +205,68 @@ void main() {
       async.elapse(const Duration(seconds: 1));
       expect(codex.signIns, 1);
       expect(c.read(codexVisibleProvider), isTrue);
+      c.dispose();
+    });
+  });
+
+  // Review finding: "installed" must not blink off while a probe runs.
+  test('Codex stays installed while the post-sign-in probe runs', () async {
+    final codex =
+        _SlowCodex(const CliUsageResult.fail(UsageError.codexNoCredentials));
+    final c = await _container(codex);
+    fakeAsync((async) {
+      c.listen(usageControllerFamily(UsageProvider.codex), (_, __) {});
+      async.elapse(const Duration(seconds: 16));
+      codex.answer();
+      async.flushMicrotasks();
+      expect(c.read(codexInstalledProvider), isTrue);
+      codex.result = _codexOk;
+      c.read(signInControllerFamily(UsageProvider.codex).notifier).signIn();
+      async.flushMicrotasks();
+      expect(c.read(codexInstalledProvider), isTrue,
+          reason: 'the card must not vanish while Codex is re-read');
+      codex.answer();
+      async.flushMicrotasks();
+      expect(c.read(codexVisibleProvider), isTrue);
+      c.dispose();
+    });
+  });
+
+  test('Codex stays installed when Show Codex is switched back on', () async {
+    final codex = _SlowCodex(_codexOk);
+    final c = await _container(codex);
+    fakeAsync((async) {
+      c.listen(usageControllerFamily(UsageProvider.codex), (_, __) {});
+      async.elapse(const Duration(seconds: 16));
+      codex.answer();
+      async.flushMicrotasks();
+      c.read(settingsProvider.notifier).setShowCodex(false);
+      async.elapse(Duration.zero);
+      expect(c.read(usageControllerFamily(UsageProvider.codex)).snapshot,
+          isNull, reason: 'switched off, the reading is dropped');
+      c.read(settingsProvider.notifier).setShowCodex(true);
+      async.elapse(Duration.zero);
+      expect(c.read(usageControllerFamily(UsageProvider.codex)).loading,
+          isTrue, reason: 'switched back on, Codex is re-read at once');
+      expect(c.read(codexInstalledProvider), isTrue,
+          reason: 'Settings keeps the Codex section while it re-reads');
+      c.dispose();
+    });
+  });
+
+  test('a Codex probe on a Mac without Codex never shows as installed',
+      () async {
+    final codex =
+        _SlowCodex(const CliUsageResult.fail(UsageError.codexCliMissing));
+    final c = await _container(codex);
+    fakeAsync((async) {
+      c.listen(usageControllerFamily(UsageProvider.codex), (_, __) {});
+      async.elapse(const Duration(seconds: 16));
+      expect(c.read(codexInstalledProvider), isFalse,
+          reason: 'mid-probe, nothing is known yet');
+      codex.answer();
+      async.flushMicrotasks();
+      expect(c.read(codexInstalledProvider), isFalse);
       c.dispose();
     });
   });

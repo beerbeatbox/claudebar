@@ -141,6 +141,14 @@ class UsageError {
     provider: UsageProvider.codex,
   );
 
+  /// Codex signed in with an API key: billed per token, no plan windows to
+  /// show. Same kind as "not found" so the UI leaves Codex out entirely.
+  static const codexApiKey = UsageError(
+    UsageErrorKind.cliMissing,
+    'Codex is signed in with an API key, which has no plan usage limits to show.',
+    provider: UsageProvider.codex,
+  );
+
   static const codexNoCredentials = UsageError(
     UsageErrorKind.noCredentials,
     'ClaudeBar reads Codex usage through the codex CLI, which isn’t signed in to ChatGPT.',
