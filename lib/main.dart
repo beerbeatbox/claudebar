@@ -11,6 +11,7 @@ import 'app/measure_size.dart';
 import 'app/popover_window.dart';
 import 'app/tray_controller.dart';
 import 'app/updater.dart';
+import 'models/usage_provider.dart';
 import 'settings/prefs.dart';
 import 'state/usage_controller.dart';
 import 'ui/popover_panel.dart';
@@ -61,6 +62,7 @@ Future<void> main() async {
   // Eagerly create the usage controller so the tray starts refreshing even
   // before the popover is ever opened.
   container.read(usageControllerProvider);
+  container.read(usageControllerFamily(UsageProvider.codex));
 
   runApp(
     UncontrolledProviderScope(
@@ -75,6 +77,7 @@ Future<void> quitApp() async {
   // exit() doesn't take child processes with it — stop a headless sign-in
   // first (see TrayController._quit).
   _container.read(cliUsageSourceProvider).cancelSignIn();
+  _container.read(codexUsageSourceProvider).cancelSignIn();
   await trayManager.destroy();
   exit(0);
 }

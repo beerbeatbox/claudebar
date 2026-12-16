@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/cli_usage_source.dart';
+import '../data/usage_source.dart';
+import '../models/usage_provider.dart';
 import 'usage_controller.dart';
 
 /// Where a ClaudeBar-started sign-in currently stands.
@@ -36,19 +37,24 @@ class SignInState {
 /// wholesale, and a periodic retry landing mid-sign-in must not wipe the
 /// "waiting for your browser" state (or its Cancel button) off the popover.
 class SignInController extends Notifier<SignInState> {
+  SignInController(this.provider);
+
+  /// Whose CLI this signs in — `claude auth login` or `codex login`.
+  final UsageProvider provider;
+
   /// Bumped per attempt (and on cancel), so a superseded attempt's late
   /// result can't overwrite the state of whatever replaced it.
   int _attempt = 0;
 
   @override
   SignInState build() {
-    final source = ref.watch(cliUsageSourceProvider);
+    final source = ref.watch(usageSourceProvider(provider));
     // Never leave a headless `auth login` running past its owner.
     ref.onDispose(source.cancelSignIn);
     // Signed in some other way while a failure message sat here (the user's
     // own terminal, `/login` in a session): the message is moot once usage
     // reads again.
-    ref.listen(usageControllerProvider.select((s) => s.needsSignIn),
+    ref.listen(usageControllerFamily(provider).select((s) => s.needsSignIn),
         (was, now) {
       if (was == true && !now && !state.inProgress) {
         state = const SignInState();
@@ -66,14 +72,14 @@ class SignInController extends Notifier<SignInState> {
     state = SignInState(
       phase: terminal ? SignInPhase.terminal : SignInPhase.browser,
     );
-    final source = ref.read(cliUsageSourceProvider);
+    final source = ref.read(usageSourceProvider(provider));
     final result =
         terminal ? await source.signInInTerminal() : await source.signIn();
     if (!ref.mounted || attempt != _attempt) return;
     switch (result.outcome) {
       case SignInOutcome.signedIn:
         state = const SignInState();
-        ref.read(usageControllerProvider.notifier).refreshAfterSignIn();
+        ref.read(usageControllerFamily(provider).notifier).refreshAfterSignIn();
       case SignInOutcome.cancelled:
         state = const SignInState();
       case SignInOutcome.failed:
@@ -85,10 +91,16 @@ class SignInController extends Notifier<SignInState> {
   /// window is left for the user to close).
   void cancel() {
     _attempt++;
-    ref.read(cliUsageSourceProvider).cancelSignIn();
+    ref.read(usageSourceProvider(provider)).cancelSignIn();
     state = const SignInState();
   }
 }
 
-final signInControllerProvider =
-    NotifierProvider<SignInController, SignInState>(SignInController.new);
+/// One sign-in per provider.
+final signInControllerFamily =
+    NotifierProvider.family<SignInController, SignInState, UsageProvider>(
+  SignInController.new,
+);
+
+/// Claude's sign-in — the name the app used before Codex arrived.
+final signInControllerProvider = signInControllerFamily(UsageProvider.claude);

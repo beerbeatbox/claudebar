@@ -389,6 +389,7 @@ class TrayController with TrayListener {
     // exit() doesn't take child processes with it: a headless `auth login`
     // would linger, still holding its localhost callback port.
     container.read(cliUsageSourceProvider).cancelSignIn();
+    container.read(codexUsageSourceProvider).cancelSignIn();
     await trayManager.destroy();
     exit(0);
   }

@@ -41,12 +41,21 @@ class Settings {
   /// keep the ring until they opt in.
   final bool compactMenuBar;
 
+  /// Which Codex window its menu-bar row and popover hero show. Codex falls
+  /// back to the window it has when its plan lacks this one.
+  final MenuBarMetric codexMetric;
+
+  /// Show Codex when a Codex CLI is found. Off stops the Codex probes too.
+  final bool showCodex;
+
   const Settings({
     this.refreshMinutes = 5,
     this.metric = MenuBarMetric.session,
     this.launchAtLogin = false,
     this.betaUpdates = false,
     this.compactMenuBar = false,
+    this.codexMetric = MenuBarMetric.session,
+    this.showCodex = true,
   });
 
   Settings copyWith({
@@ -55,6 +64,8 @@ class Settings {
     bool? launchAtLogin,
     bool? betaUpdates,
     bool? compactMenuBar,
+    MenuBarMetric? codexMetric,
+    bool? showCodex,
   }) {
     return Settings(
       refreshMinutes: refreshMinutes ?? this.refreshMinutes,
@@ -62,6 +73,8 @@ class Settings {
       launchAtLogin: launchAtLogin ?? this.launchAtLogin,
       betaUpdates: betaUpdates ?? this.betaUpdates,
       compactMenuBar: compactMenuBar ?? this.compactMenuBar,
+      codexMetric: codexMetric ?? this.codexMetric,
+      showCodex: showCodex ?? this.showCodex,
     );
   }
 }
@@ -77,6 +90,8 @@ const _kMetric = 'menuBarMetric';
 const _kLaunch = 'launchAtLogin';
 const _kBeta = kBetaUpdatesPref;
 const _kCompact = 'compactMenuBar';
+const _kCodexMetric = 'codexMenuBarMetric';
+const _kShowCodex = 'showCodex';
 
 class SettingsController extends Notifier<Settings> {
   @override
@@ -91,6 +106,9 @@ class SettingsController extends Notifier<Settings> {
       launchAtLogin: prefs.getBool(_kLaunch) ?? false,
       betaUpdates: prefs.getBool(_kBeta) ?? false,
       compactMenuBar: prefs.getBool(_kCompact) ?? false,
+      codexMetric: MenuBarMetric.values[(prefs.getInt(_kCodexMetric) ?? 0)
+          .clamp(0, MenuBarMetric.values.length - 1)],
+      showCodex: prefs.getBool(_kShowCodex) ?? true,
     );
   }
 
@@ -129,6 +147,16 @@ class SettingsController extends Notifier<Settings> {
   Future<void> setCompactMenuBar(bool value) async {
     state = state.copyWith(compactMenuBar: value);
     await _prefs.setBool(_kCompact, value);
+  }
+
+  Future<void> setCodexMetric(MenuBarMetric metric) async {
+    state = state.copyWith(codexMetric: metric);
+    await _prefs.setInt(_kCodexMetric, metric.index);
+  }
+
+  Future<void> setShowCodex(bool value) async {
+    state = state.copyWith(showCodex: value);
+    await _prefs.setBool(_kShowCodex, value);
   }
 }
 

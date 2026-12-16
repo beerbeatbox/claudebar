@@ -5,7 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/diag.dart';
 import '../data/cli_usage_source.dart';
+import '../data/codex_usage_source.dart';
+import '../data/usage_source.dart';
 import '../models/usage_error.dart';
+import '../models/usage_provider.dart';
 import '../models/usage_snapshot.dart';
 import '../models/usage_window.dart';
 import '../settings/prefs.dart';
@@ -67,7 +70,31 @@ final cliUsageSourceProvider = Provider<CliUsageSource>(
   (ref) => CliUsageSource(),
 );
 
+/// The Codex CLI source. Typed as the interface so tests can stand in a fake.
+final codexUsageSourceProvider = Provider<UsageSource>(
+  (ref) => CodexUsageSource(),
+);
+
+/// The source behind each provider's controller. Claude goes through
+/// [cliUsageSourceProvider] so overriding that one still reaches everything.
+final usageSourceProvider = Provider.family<UsageSource, UsageProvider>(
+  (ref, provider) => switch (provider) {
+    UsageProvider.claude => ref.watch(cliUsageSourceProvider),
+    UsageProvider.codex => ref.watch(codexUsageSourceProvider),
+  },
+);
+
 class UsageController extends Notifier<UsageState> {
+  UsageController(this.provider);
+
+  /// Whose usage this controller reads. Each provider has its own controller,
+  /// so one CLI failing — or backing off — never holds up the other.
+  final UsageProvider provider;
+
+  /// How long Codex's first probe waits after launch, so the two CLIs never
+  /// spawn in the same instant (each briefly costs real memory).
+  static const codexFirstProbeDelay = Duration(seconds: 15);
+
   /// Minimum gap between refreshes once one succeeds — usage data doesn't
   /// move faster than this, and the endpoint's quota has proven tight enough
   /// that even a single extra request minutes after the last one can 429.
@@ -124,6 +151,14 @@ class UsageController extends Notifier<UsageState> {
   Timer? _timer;
   Timer? _unlockTimer;
   Timer? _retryTimer;
+  Timer? _firstProbe;
+
+  /// False for Codex while Settings → Show Codex is off: no probes at all.
+  bool _enabled = true;
+
+  /// Whether a first probe has been scheduled since the controller was last
+  /// enabled — so a settings change that re-runs build keeps the reading.
+  bool _started = false;
   bool _refreshing = false;
 
   /// When the in-flight refresh started (null when none is running).
@@ -148,13 +183,19 @@ class UsageController extends Notifier<UsageState> {
   UsageState build() {
     final minutes = ref.watch(settingsProvider.select((s) => s.refreshMinutes));
     _interval = Duration(minutes: minutes);
+    final enabled = provider == UsageProvider.claude ||
+        ref.watch(settingsProvider.select((s) => s.showCodex));
 
-    ref.onDispose(() {
-      _timer?.cancel();
-      _unlockTimer?.cancel();
-      _retryTimer?.cancel();
-    });
-    _timer?.cancel();
+    ref.onDispose(_cancelTimers);
+    _cancelTimers();
+    _enabled = enabled;
+    if (!enabled) {
+      // Show Codex is off: forget the reading and stay quiet until it's on.
+      _started = false;
+      _lastAttempt = null;
+      _failures = 0;
+      return const UsageState();
+    }
     _timer = Timer.periodic(_watchdogPeriod, (_) => refreshIfDue());
 
     // Changing the interval re-runs build (it watches refreshMinutes). Keep
@@ -162,13 +203,36 @@ class UsageController extends Notifier<UsageState> {
     // the menu-bar title to "–" and re-fetched outside the cooldown on every
     // settings tweak. The new timer cadence takes over from here.
     final previous = stateOrNull;
-    if (previous != null) return previous;
+    if (previous != null && _started) return previous;
+    final firstRun = previous == null;
+    _started = true;
+
+    if (provider == UsageProvider.codex) {
+      // Codex stays out of sight (no "Reading usage…") until it answers: on
+      // a Mac without Codex there must be nothing to see at all. Its first
+      // probe at launch waits a beat so it doesn't spawn alongside Claude's;
+      // switched back on in Settings, it reads right away.
+      _firstProbe =
+          Timer(firstRun ? codexFirstProbeDelay : Duration.zero, refresh);
+      return const UsageState();
+    }
 
     // Kick off the first load after the notifier is constructed.
     Future.microtask(refresh);
 
     return const UsageState.loading();
   }
+
+  void _cancelTimers() {
+    _timer?.cancel();
+    _unlockTimer?.cancel();
+    _retryTimer?.cancel();
+    _firstProbe?.cancel();
+  }
+
+  /// Diagnostic line, tagged for Codex so the two probes read apart.
+  void _log(String msg) =>
+      Diag.log(provider == UsageProvider.claude ? msg : 'codex: $msg');
 
   /// Probes the CLI for usage and updates state. On failure the last snapshot
   /// is kept (spec §11) — marked stale, except a gated [UsageErrorKind.noData]
@@ -181,6 +245,7 @@ class UsageController extends Notifier<UsageState> {
   /// immediate fetch — Claude Code was just signed back in: it skips the
   /// cooldown, and if a probe is in flight it runs again once that finishes.
   Future<void> refresh({bool force = false}) async {
+    if (!_enabled) return;
     if (_inFlight) {
       if (force) _rerun = true;
       return;
@@ -210,7 +275,7 @@ class UsageController extends Notifier<UsageState> {
   /// sign-in that has just finished.
   void refreshAfterSignIn() {
     _failures = 0;
-    Diag.log('signed in — refreshing now');
+    _log('signed in — refreshing now');
     state = state.copyWith(clearError: true);
     refresh(force: true);
   }
@@ -239,6 +304,7 @@ class UsageController extends Notifier<UsageState> {
   /// [_signedOutRecheck], since the user may have signed in some other way
   /// (their own terminal, `/login` in a session) and is looking to see it.
   void refreshIfDue({bool userLooking = false}) {
+    if (!_enabled) return;
     final last = _lastAttempt;
     if (last == null) {
       refresh();
@@ -254,7 +320,7 @@ class UsageController extends Notifier<UsageState> {
     // sleep/wake) — worth naming, since the probe lines alone just look like a
     // hole in the log.
     if (elapsed > _interval * 2) {
-      Diag.log('refresh overdue by ${elapsed.inSeconds}s '
+      _log('refresh overdue by ${elapsed.inSeconds}s '
           '(interval ${_interval.inMinutes}m) — timers were stalled');
     }
     refresh();
@@ -264,7 +330,11 @@ class UsageController extends Notifier<UsageState> {
     state = state.copyWith(loading: true);
 
     if (kFakeUsage) {
-      state = UsageState(snapshot: _fakeSnapshot(), loading: false);
+      state = UsageState(
+          snapshot: provider == UsageProvider.claude
+              ? _fakeSnapshot()
+              : _fakeCodexSnapshot(),
+          loading: false);
       _lock(_cooldown);
       return;
     }
@@ -274,11 +344,13 @@ class UsageController extends Notifier<UsageState> {
     // Keychain password prompt. Failures come back classified (no CLI /
     // signed out / offline / format changed) — deliberately no silent
     // fallback, which would mask which one happened.
-    final result = await ref.read(cliUsageSourceProvider).fetch();
+    final result = await ref.read(usageSourceProvider(provider)).fetch();
+    // Show Codex was switched off mid-probe: drop the answer.
+    if (!ref.mounted || !_enabled) return;
     if (result.isOk) {
       final fresh = result.snapshot!;
       _failures = 0;
-      Diag.log('refresh ok: session ${fresh.session?.percent.round()}% '
+      _log('refresh ok: session ${fresh.session?.percent.round()}% '
           'weekly ${fresh.weekly?.percent.round()}%');
       state = UsageState(snapshot: fresh, loading: false);
       _lock(_cooldown);
@@ -302,8 +374,13 @@ class UsageController extends Notifier<UsageState> {
       // The probe's own exit code says nothing about *why* a refresh went
       // grey — a gated noData reply exits 0 like a good one. Name the outcome
       // so a grey episode is explainable from the log alone.
-      Diag.log('refresh failed: ${err?.kind.name} '
-          '(kept=${fresh ? 'last' : 'stale'}, retry in ${delay.inSeconds}s)');
+      // No Codex on this Mac is the normal case for most people, not a
+      // failure worth a log line every few minutes.
+      if (err?.kind != UsageErrorKind.cliMissing ||
+          provider == UsageProvider.claude) {
+        _log('refresh failed: ${err?.kind.name} '
+            '(kept=${fresh ? 'last' : 'stale'}, retry in ${delay.inSeconds}s)');
+      }
       _scheduleRetry(delay);
     }
   }
@@ -377,8 +454,52 @@ class UsageController extends Notifier<UsageState> {
       fetchedAt: now,
     );
   }
+
+  UsageSnapshot _fakeCodexSnapshot() {
+    final now = DateTime.now();
+    return UsageSnapshot(
+      provider: UsageProvider.codex,
+      session: UsageWindow(
+        percent: 18,
+        resetsAt: now.add(const Duration(hours: 2, minutes: 10)),
+        label: 'Session · 5h',
+        length: const Duration(hours: 5),
+      ),
+      weekly: UsageWindow(
+        percent: 11,
+        resetsAt: now.add(const Duration(days: 5, hours: 4)),
+        label: 'Weekly · 7d',
+        length: const Duration(days: 7),
+      ),
+      plan: 'Pro Lite',
+      fetchedAt: now,
+    );
+  }
 }
 
-final usageControllerProvider = NotifierProvider<UsageController, UsageState>(
+/// One controller per provider.
+final usageControllerFamily =
+    NotifierProvider.family<UsageController, UsageState, UsageProvider>(
   UsageController.new,
 );
+
+/// Claude's controller — the name the app used before Codex arrived.
+final usageControllerProvider = usageControllerFamily(UsageProvider.claude);
+
+/// A Codex CLI is on this Mac (as far as its last probe could tell): its
+/// controller has a reading, or an error other than "not found".
+final codexInstalledProvider = Provider<bool>((ref) {
+  final s = ref.watch(usageControllerFamily(UsageProvider.codex));
+  if (s.snapshot != null) return true;
+  final kind = s.error?.kind;
+  return kind != null && kind != UsageErrorKind.cliMissing;
+});
+
+/// Codex gets its row in the menu bar: switched on, and it has a reading.
+final codexVisibleProvider = Provider<bool>((ref) {
+  final on = ref.watch(settingsProvider.select((s) => s.showCodex));
+  return on &&
+      ref.watch(usageControllerFamily(UsageProvider.codex)
+              .select((s) => s.snapshot)) !=
+          null;
+});

@@ -73,10 +73,6 @@ class CodexUsageSource implements UsageSource {
   static const _rateLimitsId = 2;
   static const _accountId = 3;
 
-  /// True when a Codex CLI is on this Mac — what decides whether ClaudeBar
-  /// shows Codex at all.
-  Future<bool> get installed async =>
-      _rpcOverride != null || (!_underTest && await _resolveBinary() != null);
 
   @override
   Future<CliUsageResult> fetch() async {
