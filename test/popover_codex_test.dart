@@ -1,5 +1,6 @@
-// The popover's provider cards: Claude always, Codex only when a Codex CLI
-// answered, each with its own hero number, rows and sign-in.
+// The popover's provider cards: Claude unless its CLI is missing while Codex
+// shows, Codex only once it has a reading — each with its own hero number,
+// rows and sign-in.
 
 import 'package:claude_usage_bar/data/cli_usage_source.dart';
 import 'package:claude_usage_bar/data/codex_usage_source.dart';
@@ -47,14 +48,22 @@ final _codexOk = CliUsageResult.ok(UsageSnapshot(
   fetchedAt: DateTime(2026, 12, 16, 12),
 ));
 
+class _NoClaude extends CliUsageSource {
+  @override
+  Future<CliUsageResult> fetch() async =>
+      const CliUsageResult.fail(UsageError.cliMissing);
+}
+
 Future<void> _pump(WidgetTester tester,
-    {required CliUsageResult codex, double claudePct = 35}) async {
+    {required CliUsageResult codex,
+    double claudePct = 35,
+    CliUsageSource? claude}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
   await tester.pumpWidget(ProviderScope(
     overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
-      cliUsageSourceProvider.overrideWithValue(_Claude(claudePct)),
+      cliUsageSourceProvider.overrideWithValue(claude ?? _Claude(claudePct)),
       codexUsageSourceProvider.overrideWithValue(_Codex(codex)),
     ],
     child: MaterialApp(
@@ -94,14 +103,34 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('a signed-out Codex shows its sign-in in its own card',
-      (tester) async {
+  testWidgets('a signed-out Codex stays out of the popover', (tester) async {
     await _pump(tester,
         codex: const CliUsageResult.fail(UsageError.codexNoCredentials));
+    expect(find.text('Claude'), findsOneWidget);
+    expect(find.text('Codex'), findsNothing,
+        reason: 'ChatGPT without a Codex login must not ask to sign in');
+    expect(find.text('Codex is signed out'), findsNothing);
+    expect(find.text('Sign in…'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('without Claude Code only the Codex card shows', (tester) async {
+    await _pump(tester, codex: _codexOk, claude: _NoClaude());
     expect(find.text('Codex'), findsOneWidget);
-    expect(find.text('Codex is signed out'), findsOneWidget);
-    expect(find.text('Sign in…'), findsOneWidget,
-        reason: 'Claude is signed in, so only Codex offers it');
+    expect(find.text('Claude'), findsNothing);
+    expect(find.textContaining('Install Claude Code'), findsNothing);
+    expect(find.text('Not synced'), findsNothing,
+        reason: 'the footer stamp follows Codex when Claude is hidden');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('with neither CLI the Claude card still says what to install',
+      (tester) async {
+    await _pump(tester,
+        codex: const CliUsageResult.fail(UsageError.codexCliMissing),
+        claude: _NoClaude());
+    expect(find.text('Claude'), findsOneWidget);
+    expect(find.text('Codex'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

@@ -36,10 +36,11 @@ Color trayRingColor({
   required bool stale,
   required bool updatePending,
   required ClaudeTokens tokens,
+  Color? base,
 }) {
   if (updatePending) return tokens.update;
   if (stale) return tokens.text3;
-  return levelColor(percent, tokens);
+  return levelColor(percent, tokens, base: base);
 }
 
 /// The ring's unfilled track. The arc only covers the used share — a dot at a

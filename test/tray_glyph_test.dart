@@ -20,6 +20,25 @@ void main() {
           t.red);
     });
 
+    test('takes a provider color below the warning levels', () {
+      expect(
+          trayRingColor(
+              percent: 10,
+              stale: false,
+              updatePending: false,
+              tokens: t,
+              base: t.codex),
+          t.codex);
+      expect(
+          trayRingColor(
+              percent: 80,
+              stale: false,
+              updatePending: false,
+              tokens: t,
+              base: t.codex),
+          t.amber);
+    });
+
     test('is grey for a stale reading', () {
       expect(trayRingColor(percent: 95, stale: true, updatePending: false, tokens: t),
           t.text3);

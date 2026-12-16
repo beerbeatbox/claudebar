@@ -506,7 +506,19 @@ final usageControllerProvider = usageControllerFamily(UsageProvider.claude);
 final codexInstalledProvider = Provider<bool>((ref) => ref.watch(
     usageControllerFamily(UsageProvider.codex).select((s) => s.cliFound)));
 
-/// Codex gets its row in the menu bar: switched on, and it has a reading.
+/// Claude steps aside: its CLI isn't on this Mac while Codex has a reading to
+/// show, so a Codex-only Mac never sees an "install Claude Code" nag. With
+/// neither CLI, Claude stays to say what to install.
+final claudeHiddenProvider = Provider<bool>((ref) {
+  final claude = ref.watch(usageControllerProvider);
+  return claude.snapshot == null &&
+      claude.error?.kind == UsageErrorKind.cliMissing &&
+      ref.watch(codexVisibleProvider);
+});
+
+/// Codex gets its row in the menu bar and its card in the popover: switched
+/// on, and it has a reading. A ChatGPT app whose Codex was never signed in
+/// stays out of sight rather than asking for a login.
 final codexVisibleProvider = Provider<bool>((ref) {
   final on = ref.watch(settingsProvider.select((s) => s.showCodex));
   return on &&

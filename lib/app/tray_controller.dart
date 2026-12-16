@@ -82,26 +82,30 @@ class TrayController with TrayListener {
   static final _codexSignIn = signInControllerFamily(UsageProvider.codex);
 
   Future<void> _rebuild() async {
-    final state = container.read(usageControllerProvider);
+    final claude = container.read(usageControllerProvider);
     final settings = container.read(settingsProvider);
-    if (container.read(codexVisibleProvider)) {
-      await _rebuildDual(state, settings);
+    final claudeHidden = container.read(claudeHiddenProvider);
+    if (container.read(codexVisibleProvider) && !claudeHidden) {
+      await _rebuildDual(claude, settings);
       return;
     }
+    // One provider: Claude, or Codex alone on a Mac without Claude Code.
+    final provider = claudeHidden ? UsageProvider.codex : UsageProvider.claude;
+    final state = claudeHidden ? container.read(_codexUsage) : claude;
+    final metric = claudeHidden ? settings.codexMetric : settings.metric;
     final label = menuBarTitle(
       state: state,
-      metric: settings.metric,
-      signingIn: container.read(signInControllerProvider).inProgress,
+      metric: metric,
+      signingIn: container.read(signInControllerFamily(provider)).inProgress,
     );
     final compact = settings.compactMenuBar;
-    await _updateGlyph(state, settings.metric,
-        compactLabel: compact ? label : null);
+    await _updateGlyph(state, metric,
+        provider: provider, compactLabel: compact ? label : null);
     // Compact mode draws the label into the glyph, under the bar. Setting the
     // title also has tray_manager re-fit its click area to the item.
     await trayManager.setTitle(compact ? '' : label);
-    await trayManager
-        .setToolTip(menuBarToolTip(state: state, metric: settings.metric));
-    await trayManager.setContextMenu(_menu(state));
+    await trayManager.setToolTip(menuBarToolTip(state: state, metric: metric));
+    await trayManager.setContextMenu(_menu(claude));
   }
 
   /// Both providers at once: the two-row glyph, no title (the countdowns are
@@ -271,6 +275,7 @@ class TrayController with TrayListener {
   Future<void> _updateGlyph(
     UsageState state,
     MenuBarMetric metric, {
+    required UsageProvider provider,
     required String? compactLabel,
   }) async {
     final dark = WidgetsBinding.instance.platformDispatcher.platformBrightness ==
@@ -278,8 +283,8 @@ class TrayController with TrayListener {
     final t = dark ? ClaudeTokens.dark : ClaudeTokens.light;
     final snapshot = state.snapshot;
     final stale = snapshot?.stale ?? false;
-    final window =
-        metric == MenuBarMetric.weekly ? snapshot?.weekly : snapshot?.session;
+    // Falls back to the window a provider has (Codex can be weekly-only).
+    final window = snapshot?.windowFor(weekly: metric == MenuBarMetric.weekly);
     final percent = window?.percent ?? 0;
 
     // A waiting ClaudeBar update turns the gauge blue (see trayRingColor).
@@ -289,6 +294,8 @@ class TrayController with TrayListener {
       stale: stale,
       updatePending: updatePending,
       tokens: t,
+      // Claude keeps the accent it always had; Codex alone is teal.
+      base: provider == UsageProvider.claude ? null : t.providerColor(provider),
     );
     final track = trayTrackColor(
       dark: dark,
@@ -312,7 +319,7 @@ class TrayController with TrayListener {
       track: track,
       elapsed: windowElapsed(
         resetsAt: window?.resetsAt,
-        length: windowLength(metric),
+        length: window?.length ?? windowLength(metric),
         now: DateTime.now(),
       ),
       label: compactLabel,
@@ -349,8 +356,12 @@ class TrayController with TrayListener {
   Menu _menu(UsageState state) {
     final items = <MenuItem>[];
     final snapshot = state.snapshot;
+    // A Codex-only Mac gets no Claude lines (see claudeHiddenProvider).
+    final claudeHidden = container.read(claudeHiddenProvider);
 
-    if (snapshot != null) {
+    if (claudeHidden) {
+      // Nothing for Claude.
+    } else if (snapshot != null) {
       for (final window in [snapshot.session, snapshot.weekly]) {
         if (window != null) items.add(_readonly(windowLine(window)));
       }
@@ -370,13 +381,12 @@ class TrayController with TrayListener {
     }
 
     // Signed out: the fix is one click away, right here in the menu.
-    _signInItems(items, UsageProvider.claude, state);
+    if (!claudeHidden) _signInItems(items, UsageProvider.claude, state);
 
-    // Codex, when it's switched on and installed.
+    // Codex, when it's switched on and has a reading (same rule as its card).
     final codex = container.read(_codexUsage);
-    if (container.read(settingsProvider).showCodex &&
-        container.read(codexInstalledProvider)) {
-      items.add(MenuItem.separator());
+    if (container.read(codexVisibleProvider)) {
+      if (!claudeHidden) items.add(MenuItem.separator());
       final cs = codex.snapshot;
       if (cs != null) {
         for (final w in [cs.session, cs.weekly, ...cs.models]) {

@@ -83,7 +83,10 @@ reads or writes it.
 If the Codex CLI is on this Mac, ClaudeBar shows Codex's usage under Claude's:
 the menu bar becomes two rows (logo · usage bar with time tick · countdown,
 Claude on top, Codex in teal below) and the popover gets a Codex card. With no
-Codex CLI nothing changes — no row, no card, no Settings section.
+Codex CLI, or a ChatGPT app whose Codex was never signed in, nothing changes —
+no row, no card, no sign-in prompt. On a Mac with Codex but no Claude Code,
+ClaudeBar shows Codex alone (a teal gauge, the Codex card) instead of asking
+you to install Claude Code.
 
 - **Where it looks:** `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`,
   the CLI bundled inside `ChatGPT.app` / `Codex.app`
@@ -99,8 +102,9 @@ Codex CLI nothing changes — no row, no card, no Settings section.
   is "Session" and a 7 d one "Weekly" — some plans have only the weekly one,
   and the Session choice then falls back to it.
 - **Settings:** a Session/Weekly choice per provider, and **Show Codex** to
-  hide it and stop probing entirely. Signed out of Codex? Its card offers
-  **Sign in…** (`codex login`), like Claude's.
+  hide it and stop probing entirely. Codex shows up once it has a reading,
+  so sign in with Codex itself (`codex login`); ClaudeBar picks it up on its
+  next probe.
 
 ---
 

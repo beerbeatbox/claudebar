@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/usage_error.dart';
 import '../models/usage_snapshot.dart';
 import '../models/usage_provider.dart';
-import '../settings/prefs.dart';
 import '../state/usage_controller.dart';
 import 'format.dart';
 import 'provider_card.dart';
@@ -95,11 +94,16 @@ class _UsageView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ClaudeTokens.of(context);
-    final claude = ref.watch(usageControllerProvider);
-    // Codex only once a Codex CLI has answered — on a Mac without one the
-    // popover looks exactly as it would without Codex support at all.
-    final showCodex = ref.watch(settingsProvider.select((s) => s.showCodex)) &&
-        ref.watch(codexInstalledProvider);
+    // Codex only once it has a reading — on a Mac without Codex, or with a
+    // ChatGPT app whose Codex was never signed in, the popover looks exactly
+    // as it would without Codex support at all. Claude steps aside only on a
+    // Codex-only Mac (see claudeHiddenProvider).
+    final showCodex = ref.watch(codexVisibleProvider);
+    final showClaude = !ref.watch(claudeHiddenProvider);
+    // The footer stamp follows whichever provider leads the popover.
+    final lead = showClaude
+        ? ref.watch(usageControllerProvider)
+        : ref.watch(usageControllerFamily(UsageProvider.codex));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -115,11 +119,9 @@ class _UsageView extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 12),
-        const ProviderCard(provider: UsageProvider.claude),
-        if (showCodex) ...[
-          const SizedBox(height: 8),
-          const ProviderCard(provider: UsageProvider.codex),
-        ],
+        if (showClaude) const ProviderCard(provider: UsageProvider.claude),
+        if (showClaude && showCodex) const SizedBox(height: 8),
+        if (showCodex) const ProviderCard(provider: UsageProvider.codex),
 
         // Footer.
         Divider(color: t.hairline, height: 24, thickness: 0.5),
@@ -127,7 +129,7 @@ class _UsageView extends ConsumerWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              _footerStamp(claude.snapshot, claude.error),
+              _footerStamp(lead.snapshot, lead.error),
               style: TextStyle(
                 fontSize: 11,
                 color: t.text3,
