@@ -54,7 +54,7 @@ class ProviderCard extends ConsumerWidget {
         children: [
           Row(
             children: [
-              ProviderLogo(provider: provider, color: base, size: 12),
+              ProviderLogo(provider: provider, color: t.text1, size: 12),
               const SizedBox(width: 6),
               Text(
                 provider.displayName,
@@ -304,9 +304,11 @@ class TickBar extends StatelessWidget {
                 top: 0,
                 bottom: 0,
                 child: Container(
+                  key: const Key('pace-tick'),
                   width: 1.5,
                   decoration: BoxDecoration(
-                    color: t.text1,
+                    color: paceTickColor(
+                        percent: percent, elapsed: e, normal: t.text1, tokens: t),
                     borderRadius: BorderRadius.circular(1),
                   ),
                 ),

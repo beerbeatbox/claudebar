@@ -122,6 +122,11 @@ class TrayController with TrayListener {
         bool signingIn) {
       final w = s.snapshot?.windowFor(weekly: metric == MenuBarMetric.weekly);
       final percent = w?.percent ?? 0;
+      final elapsed = windowElapsed(
+        resetsAt: w?.resetsAt,
+        length: w?.length ?? windowLength(metric),
+        now: now,
+      );
       return DualRow(
         provider: p,
         percent: percent,
@@ -131,11 +136,9 @@ class TrayController with TrayListener {
           base: t.providerColor(p),
           tokens: t,
         ),
-        elapsed: windowElapsed(
-          resetsAt: w?.resetsAt,
-          length: w?.length ?? windowLength(metric),
-          now: now,
-        ),
+        elapsed: elapsed,
+        tick: paceTickColor(
+            percent: percent, elapsed: elapsed, normal: t.text1, tokens: t),
         label: menuBarTitle(
             state: s, metric: metric, signingIn: signingIn, now: now),
       );
@@ -148,6 +151,7 @@ class TrayController with TrayListener {
           container.read(_codexSignIn).inProgress),
       track: trayTrackColor(dark: dark, updatePending: updatePending, tokens: t),
       textColor: t.text1,
+      showLogos: settings.showLogos,
     );
     await _setIcon(glyph.png, glyph.height.round());
     await _setIconSize(glyph);
@@ -313,17 +317,20 @@ class TrayController with TrayListener {
       return;
     }
 
+    final elapsed = windowElapsed(
+      resetsAt: window?.resetsAt,
+      length: window?.length ?? windowLength(metric),
+      now: DateTime.now(),
+    );
     final glyph = await renderCompactGlyph(
       percent: percent,
       color: color,
       track: track,
-      elapsed: windowElapsed(
-        resetsAt: window?.resetsAt,
-        length: window?.length ?? windowLength(metric),
-        now: DateTime.now(),
-      ),
+      elapsed: elapsed,
       label: compactLabel,
       textColor: t.text1,
+      tickColor: paceTickColor(
+          percent: percent, elapsed: elapsed, normal: t.text1, tokens: t),
     );
     // tray_manager only makes square icons; widen it natively afterwards.
     await _setIcon(glyph.png, glyph.height.round());

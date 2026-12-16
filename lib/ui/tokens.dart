@@ -16,6 +16,41 @@ Color levelColor(double percent, ClaudeTokens t, {Color? base}) {
   return base ?? t.accent;
 }
 
+/// How a reading is pacing against its window's clock (the time tick).
+enum Pace { onTrack, close, over }
+
+/// Points below the clock that already count as [Pace.close].
+const double kPaceCloseMargin = 10;
+
+/// Below this much usage the tick never warns: a few minutes into a fresh
+/// window, any use at all is "ahead of the clock" and means nothing yet.
+const double kPaceMinPercent = 10;
+
+/// [percent] used against [elapsed] (share of the window gone, 0–1): over
+/// once usage has caught up with the clock — at this rate the limit comes
+/// before the reset — and close within [kPaceCloseMargin] points of it.
+Pace pace({required double percent, required double? elapsed}) {
+  if (elapsed == null || percent < kPaceMinPercent) return Pace.onTrack;
+  final clock = elapsed.clamp(0.0, 1.0) * 100;
+  if (percent >= clock) return Pace.over;
+  if (percent >= clock - kPaceCloseMargin) return Pace.close;
+  return Pace.onTrack;
+}
+
+/// The time tick's color: [normal] on track, then the app's own amber and red
+/// (the same as the popover's "Near limit" / "At limit soon").
+Color paceTickColor({
+  required double percent,
+  required double? elapsed,
+  required Color normal,
+  required ClaudeTokens tokens,
+}) =>
+    switch (pace(percent: percent, elapsed: elapsed)) {
+      Pace.onTrack => normal,
+      Pace.close => tokens.amber,
+      Pace.over => tokens.red,
+    };
+
 /// Design tokens for ClaudeBar, mirroring the light/dark palettes in
 /// `claudebar-design-reference.html`. Pulled from context via [of].
 class ClaudeTokens {

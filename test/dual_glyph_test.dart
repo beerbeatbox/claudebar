@@ -52,6 +52,8 @@ void main() {
       double? bottomElapsed,
       String topLabel = '3h16m',
       String bottomLabel = '5d4h',
+      Color? bottomTick,
+      bool showLogos = true,
     }) =>
         renderDualGlyph(
           top: DualRow(
@@ -67,10 +69,12 @@ void main() {
             color: bottom,
             elapsed: bottomElapsed,
             label: bottomLabel,
+            tick: bottomTick,
           ),
           track: track,
           textColor: ink,
           scale: scale,
+          showLogos: showLogos,
         );
 
     Future<List<int>> rgbaAt(CompactGlyph g, double xPt, double yPt) async {
@@ -116,6 +120,28 @@ void main() {
             reason: 'a clear gap around the tick');
         expect((await rgbaAt(g, x, 5.5))[0], lessThan(200),
             reason: 'no tick on the top row without elapsed time');
+      });
+    });
+
+    testWidgets('a row\'s tick takes its pace color', (tester) async {
+      await tester.runAsync(() async {
+        const red = Color(0xFFF2645F);
+        final g = await render(
+            topPct: 0, bottomPct: 60, bottomElapsed: 0.5, bottomTick: red);
+        final tick = await rgbaAt(g, 12 + 30 * 0.5, 16.5);
+        expect(tick, [0xF2, 0x64, 0x5F, 0xFF]);
+      });
+    });
+
+    testWidgets('without logos the bars start at the left edge',
+        (tester) async {
+      await tester.runAsync(() async {
+        final withLogos = await render();
+        final bare = await render(showLogos: false);
+        expect(bare.width, lessThan(withLogos.width));
+        expect(await rgbaAt(bare, 1.5, 5.5), [0xE6, 0x8A, 0x5C, 0xFF],
+            reason: 'Claude fill where the logo used to be');
+        expect(await rgbaAt(bare, 1.5, 16.5), [0x4F, 0xC7, 0xB0, 0xFF]);
       });
     });
 

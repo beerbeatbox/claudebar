@@ -88,6 +88,13 @@ no row, no card, no sign-in prompt. On a Mac with Codex but no Claude Code,
 ClaudeBar shows Codex alone (a teal gauge, the Codex card) instead of asking
 you to install Claude Code.
 
+The time tick on each bar marks how much of the window has gone, and its
+color says how you're pacing: the text color while usage trails it, amber
+within 10 points of it, red once usage has caught up with it (at this rate
+you'd hit the limit before the reset). It stays plain under 10% used. The
+row logos are the real Claude and ChatGPT marks in the menu bar's text color;
+Settings → **Show logos** hides them for a narrower glyph.
+
 - **Where it looks:** `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`,
   the CLI bundled inside `ChatGPT.app` / `Codex.app`
   (`Contents/Resources/codex-cli/bin/codex`), and once per run your login

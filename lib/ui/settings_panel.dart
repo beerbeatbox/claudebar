@@ -75,6 +75,26 @@ class SettingsPanel extends ConsumerWidget {
             'menu bar. Codex falls back to the window its plan has.',
             style: TextStyle(fontSize: 10.5, height: 1.3, color: t.text3),
           ),
+          if (settings.showCodex) ...[
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                _Label('Show logos', t),
+                Switch.adaptive(
+                  key: const Key('show-logos-switch'),
+                  value: settings.showLogos,
+                  activeTrackColor: t.accent,
+                  onChanged: (v) => controller.setShowLogos(v),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'The Claude and ChatGPT marks beside each menu-bar row.',
+              style: TextStyle(fontSize: 10.5, height: 1.3, color: t.text3),
+            ),
+          ],
         ] else
           _Segmented<MenuBarMetric>(
             value: settings.metric,

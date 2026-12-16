@@ -282,4 +282,14 @@ void main() {
     expect(prefs.getInt('codexMenuBarMetric'), MenuBarMetric.weekly.index);
     expect(prefs.getBool('showCodex'), isFalse);
   });
+
+  test('menu-bar logos are on by default and the choice persists', () async {
+    final c = await _container(_Codex(_codexOk));
+    addTearDown(c.dispose);
+    expect(c.read(settingsProvider).showLogos, isTrue);
+    await c.read(settingsProvider.notifier).setShowLogos(false);
+    expect(c.read(settingsProvider).showLogos, isFalse);
+    expect(c.read(sharedPreferencesProvider).getBool('showMenuBarLogos'),
+        isFalse);
+  });
 }

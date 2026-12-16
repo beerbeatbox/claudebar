@@ -11,7 +11,9 @@ import 'package:claude_usage_bar/models/usage_window.dart';
 import 'package:claude_usage_bar/settings/prefs.dart';
 import 'package:claude_usage_bar/state/usage_controller.dart';
 import 'package:claude_usage_bar/ui/popover_panel.dart';
+import 'package:claude_usage_bar/ui/provider_logo.dart';
 import 'package:claude_usage_bar/ui/settings_panel.dart';
+import 'package:claude_usage_bar/ui/tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -134,6 +136,16 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('card logos are monochrome, in the text color', (tester) async {
+    await _pump(tester, codex: _codexOk);
+    final logos = tester.widgetList<ProviderLogo>(find.byType(ProviderLogo));
+    expect(logos, hasLength(2));
+    for (final l in logos) {
+      expect(l.color, ClaudeTokens.light.text1, reason: l.provider.name);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('near the limit says so in words', (tester) async {
     await _pump(tester,
         codex: const CliUsageResult.fail(UsageError.codexCliMissing),
@@ -151,6 +163,11 @@ void main() {
     expect(find.text('SHOW CODEX'), findsOneWidget);
     expect(find.text('CODEX'), findsOneWidget);
     expect(find.text('CLAUDE'), findsOneWidget);
+    expect(find.text('SHOW LOGOS'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('show-logos-switch')));
+    await tester.pump();
+    final logos = tester.widget<Switch>(find.byKey(const Key('show-logos-switch')));
+    expect(logos.value, isFalse);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -160,6 +177,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('SHOW CODEX'), findsNothing);
     expect(find.text('CODEX'), findsNothing);
+    expect(find.text('SHOW LOGOS'), findsNothing,
+        reason: 'logos only show in the two-row menu bar');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

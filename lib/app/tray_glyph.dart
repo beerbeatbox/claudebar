@@ -135,7 +135,8 @@ class CompactGlyph {
 ///
 /// The bar fills from the left by [percent]; a tick in [textColor] marks the
 /// share of the window already gone ([elapsed], see windowElapsed). Fill past
-/// the tick = burning faster than time. A clear gap either side keeps the tick
+/// the tick = burning faster than time; [tickColor] (see paceTickColor) says
+/// so in amber/red. A clear gap either side keeps the tick
 /// readable over the fill on any menu-bar background.
 Future<CompactGlyph> renderCompactGlyph({
   required double percent,
@@ -144,6 +145,7 @@ Future<CompactGlyph> renderCompactGlyph({
   required double? elapsed,
   required String label,
   required Color textColor,
+  Color? tickColor,
   double scale = 3,
   String fontFamily = '.AppleSystemUIFont',
 }) async {
@@ -224,7 +226,7 @@ Future<CompactGlyph> renderCompactGlyph({
         ),
         const Radius.circular(tickHalf),
       ),
-      Paint()..color = textColor,
+      Paint()..color = tickColor ?? textColor,
     );
   }
 
@@ -269,6 +271,7 @@ class DualRow {
     required this.color,
     required this.elapsed,
     required this.label,
+    this.tick,
   });
 
   final UsageProvider provider;
@@ -280,6 +283,9 @@ class DualRow {
 
   /// The countdown (or "Ready", "Sign in"…), right-aligned.
   final String label;
+
+  /// The time tick's color (see paceTickColor); null = the text color.
+  final Color? tick;
 }
 
 /// Renders the two-row menu-bar glyph shown while Codex has a reading:
@@ -291,15 +297,17 @@ Future<CompactGlyph> renderDualGlyph({
   required DualRow bottom,
   required Color track,
   required Color textColor,
+  bool showLogos = true,
   double scale = 3,
   String fontFamily = '.AppleSystemUIFont',
 }) async {
-  // Points. The 22pt icon splits into two 11pt rows.
+  // Points. The 22pt icon splits into two 11pt rows. Without logos the bars
+  // move to the left edge and the glyph narrows by the logo's column.
   const double height = 22;
-  const double minWidth = 72;
+  final double minWidth = showLogos ? 72 : 60;
   const double fontSize = 9;
   const double logoSize = 9;
-  const double barLeft = 12;
+  final double barLeft = showLogos ? 12 : 0;
   const double barWidth = 30;
   const double barHeight = 4;
   const double labelGap = 4;
@@ -340,12 +348,14 @@ Future<CompactGlyph> renderDualGlyph({
     final row = rows[i];
     final mid = rowMid[i];
 
-    paintProviderLogo(
-      canvas,
-      row.provider,
-      Rect.fromLTWH(0, mid - logoSize / 2, logoSize, logoSize),
-      textColor,
-    );
+    if (showLogos) {
+      paintProviderLogo(
+        canvas,
+        row.provider,
+        Rect.fromLTWH(0, mid - logoSize / 2, logoSize, logoSize),
+        textColor,
+      );
+    }
 
     final bar = Rect.fromLTWH(barLeft, mid - barHeight / 2, barWidth, barHeight);
     final barShape =
@@ -383,7 +393,7 @@ Future<CompactGlyph> renderDualGlyph({
               x - tickHalf, bar.top - overhang, x + tickHalf, bar.bottom + overhang),
           const Radius.circular(tickHalf),
         ),
-        Paint()..color = textColor,
+        Paint()..color = row.tick ?? textColor,
       );
     }
 

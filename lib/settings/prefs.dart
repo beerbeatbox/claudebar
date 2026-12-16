@@ -48,6 +48,10 @@ class Settings {
   /// Show Codex when a Codex CLI is found. Off stops the Codex probes too.
   final bool showCodex;
 
+  /// The Claude and ChatGPT marks at the start of each two-row menu-bar row.
+  /// Off narrows the glyph; the rows stay Claude on top, Codex below.
+  final bool showLogos;
+
   const Settings({
     this.refreshMinutes = 5,
     this.metric = MenuBarMetric.session,
@@ -56,6 +60,7 @@ class Settings {
     this.compactMenuBar = false,
     this.codexMetric = MenuBarMetric.session,
     this.showCodex = true,
+    this.showLogos = true,
   });
 
   Settings copyWith({
@@ -66,6 +71,7 @@ class Settings {
     bool? compactMenuBar,
     MenuBarMetric? codexMetric,
     bool? showCodex,
+    bool? showLogos,
   }) {
     return Settings(
       refreshMinutes: refreshMinutes ?? this.refreshMinutes,
@@ -75,6 +81,7 @@ class Settings {
       compactMenuBar: compactMenuBar ?? this.compactMenuBar,
       codexMetric: codexMetric ?? this.codexMetric,
       showCodex: showCodex ?? this.showCodex,
+      showLogos: showLogos ?? this.showLogos,
     );
   }
 }
@@ -92,6 +99,7 @@ const _kBeta = kBetaUpdatesPref;
 const _kCompact = 'compactMenuBar';
 const _kCodexMetric = 'codexMenuBarMetric';
 const _kShowCodex = 'showCodex';
+const _kShowLogos = 'showMenuBarLogos';
 
 class SettingsController extends Notifier<Settings> {
   @override
@@ -109,6 +117,7 @@ class SettingsController extends Notifier<Settings> {
       codexMetric: MenuBarMetric.values[(prefs.getInt(_kCodexMetric) ?? 0)
           .clamp(0, MenuBarMetric.values.length - 1)],
       showCodex: prefs.getBool(_kShowCodex) ?? true,
+      showLogos: prefs.getBool(_kShowLogos) ?? true,
     );
   }
 
@@ -157,6 +166,11 @@ class SettingsController extends Notifier<Settings> {
   Future<void> setShowCodex(bool value) async {
     state = state.copyWith(showCodex: value);
     await _prefs.setBool(_kShowCodex, value);
+  }
+
+  Future<void> setShowLogos(bool value) async {
+    state = state.copyWith(showLogos: value);
+    await _prefs.setBool(_kShowLogos, value);
   }
 }
 
