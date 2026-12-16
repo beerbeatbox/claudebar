@@ -8,6 +8,7 @@ import '../app/diag.dart';
 import '../models/usage_error.dart';
 import '../models/usage_snapshot.dart';
 import '../models/usage_window.dart';
+import 'usage_source.dart';
 
 /// Result of a CLI usage probe: a snapshot, or a classified [UsageError].
 class CliUsageResult {
@@ -92,7 +93,7 @@ void _terminate(Process proc) {
 /// There is deliberately no Keychain/API fallback: a silent fallback would
 /// mask a CLI format change (and quietly bring the password prompts back),
 /// so failures are classified instead — see [_classifyFailure].
-class CliUsageSource {
+class CliUsageSource implements UsageSource {
   CliUsageSource({DateTime Function()? now}) : this._(now: now);
 
   /// A source whose CLI runs are answered by [runner] instead of a spawned
@@ -140,6 +141,7 @@ class CliUsageSource {
 
   /// Returns a fresh snapshot, or a [UsageError] describing why the probe
   /// failed — classified so the UI can say the right thing for each cause.
+  @override
   Future<CliUsageResult> fetch() async {
     // Keep widget tests hermetic. noCredentials renders the same harmless
     // "Sign in" state tests saw before.
@@ -639,25 +641,7 @@ class CliUsageSource {
   /// `__CFBundleVersion` / `__CFBundleShortVersionString` ride along from the
   /// same source and are just as wrong to leak into a child, so they go too.
   @visibleForTesting
-  Map<String, String> childEnvironment() {
-    return Map<String, String>.from(Platform.environment)
-      ..remove('__CFBundleIdentifier')
-      ..remove('__CFBundleVersion')
-      ..remove('__CFBundleShortVersionString')
-      // npm-installed `claude` is a Node script — make sure `node` resolves
-      // even though GUI apps launch with a minimal PATH.
-      ..['PATH'] = _augmentedPath();
-  }
-
-  String _augmentedPath() {
-    final home = Platform.environment['HOME'];
-    return [
-      if (home != null) '$home/.local/bin',
-      '/opt/homebrew/bin',
-      '/usr/local/bin',
-      Platform.environment['PATH'] ?? '/usr/bin:/bin',
-    ].join(':');
-  }
+  Map<String, String> childEnvironment() => sanitizedChildEnvironment();
 
   String _ensureProbeDir() {
     try {
@@ -724,6 +708,7 @@ class CliUsageSource {
   /// it), prints "Login successful." and exits 0. Without a TTY the CLI
   /// never switches to its paste-a-code prompt, and closing stdin only
   /// aborts that TTY flow — so stdin is simply left open and unused.
+  @override
   Future<SignInResult> signIn() async {
     if (_underTest) {
       return const SignInResult.failed('Sign-in isn’t available in tests.');
@@ -788,6 +773,7 @@ class CliUsageSource {
   /// without the Automation permission prompt that scripting Terminal through
   /// osascript would trigger. It lives in a fresh private temp directory —
   /// not world-writable /tmp — because ClaudeBar is about to execute it.
+  @override
   Future<SignInResult> signInInTerminal() async {
     if (_underTest) {
       return const SignInResult.failed('Sign-in isn’t available in tests.');
@@ -856,6 +842,7 @@ class CliUsageSource {
 
   /// Stops the sign-in in flight, if any: kills a headless `auth login`, or
   /// stops waiting on a Terminal one (that window is the user's to close).
+  @override
   void cancelSignIn() {
     _signIn?.cancel();
     _signIn = null;
@@ -918,4 +905,26 @@ fi
 exit \$code
 ''';
   }
+}
+
+/// The environment every CLI ClaudeBar spawns gets — `claude`, `codex`, and
+/// the login shells that find them: ClaudeBar's own, minus the CoreFoundation
+/// bundle variables macOS injects into a GUI app (see
+/// [CliUsageSource.childEnvironment] for why those must not leak), with the
+/// usual install locations put on a GUI app's minimal PATH.
+Map<String, String> sanitizedChildEnvironment() {
+  final home = Platform.environment['HOME'];
+  final path = [
+    if (home != null) '$home/.local/bin',
+    '/opt/homebrew/bin',
+    '/usr/local/bin',
+    Platform.environment['PATH'] ?? '/usr/bin:/bin',
+  ].join(':');
+  return Map<String, String>.from(Platform.environment)
+    ..remove('__CFBundleIdentifier')
+    ..remove('__CFBundleVersion')
+    ..remove('__CFBundleShortVersionString')
+    // npm-installed CLIs are Node scripts — make sure `node` resolves even
+    // though GUI apps launch with a minimal PATH.
+    ..['PATH'] = path;
 }
