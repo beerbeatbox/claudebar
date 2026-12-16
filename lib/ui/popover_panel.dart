@@ -6,11 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/usage_error.dart';
 import '../models/usage_snapshot.dart';
-import '../state/sign_in_controller.dart';
+import '../models/usage_provider.dart';
+import '../settings/prefs.dart';
 import '../state/usage_controller.dart';
 import 'format.dart';
-import 'meter_row.dart';
-import 'plan_badge.dart';
+import 'provider_card.dart';
 import 'settings_panel.dart';
 import 'tokens.dart';
 
@@ -39,10 +39,6 @@ class _PopoverState extends ConsumerState<Popover> {
   @override
   Widget build(BuildContext context) {
     final t = ClaudeTokens.of(context);
-    final state = ref.watch(usageControllerProvider);
-    final signingIn = ref.watch(
-      signInControllerProvider.select((s) => s.inProgress),
-    );
 
     // No fill colour here on purpose: the side/bottom gutter must stay
     // hit-transparent so a tap there falls through to the dismiss layer behind
@@ -82,8 +78,6 @@ class _PopoverState extends ConsumerState<Popover> {
                       onQuit: widget.onQuit,
                     )
                     : _UsageView(
-                      state: state,
-                      signingIn: signingIn,
                       onSettings: () => setState(() => _showSettings = true),
                     ),
           ),
@@ -93,96 +87,47 @@ class _PopoverState extends ConsumerState<Popover> {
   }
 }
 
-class _UsageView extends StatelessWidget {
-  final UsageState state;
-
-  /// A ClaudeBar-started sign-in is running (see [SignInController]).
-  final bool signingIn;
+class _UsageView extends ConsumerWidget {
   final VoidCallback onSettings;
 
-  const _UsageView({
-    required this.state,
-    required this.signingIn,
-    required this.onSettings,
-  });
+  const _UsageView({required this.onSettings});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = ClaudeTokens.of(context);
-    final snapshot = state.snapshot;
-    final error = state.error;
-    // Signed out — or signing in right now: the one actionable state, so it
-    // leads the card and never gets swapped for "Reading usage…" by a
-    // background retry (that would whisk away the Cancel button mid-sign-in).
-    final showSignIn = state.needsSignIn || signingIn;
+    final claude = ref.watch(usageControllerProvider);
+    // Codex only once a Codex CLI has answered — on a Mac without one the
+    // popover looks exactly as it would without Codex support at all.
+    final showCodex = ref.watch(settingsProvider.select((s) => s.showCodex)) &&
+        ref.watch(codexInstalledProvider);
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Header.
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'ClaudeBar',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                letterSpacing: -0.13,
-                color: t.text1,
-              ),
-            ),
-            if (snapshot != null) PlanBadge(plan: snapshot.plan),
-          ],
+        Text(
+          'ClaudeBar',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.13,
+            color: t.text1,
+          ),
         ),
-        const SizedBox(height: 14),
-
-        // Body.
-        if (showSignIn) ...[
-          _SignInBlock(error: error, t: t),
-          // Room before the greyed meters the card explains; alone, the
-          // footer divider already spaces it.
-          if (snapshot != null) const SizedBox(height: 12),
-        ],
-        if (snapshot == null && !showSignIn && state.loading)
-          _LoadingBody(t: t)
-        else if (snapshot == null && !showSignIn && error != null)
-          _StatusBody(title: error.title, message: error.message, t: t)
-        else if (snapshot != null) ...[
-          // The sign-in block above already says why the meters are grey.
-          // (After a sign-in the error is cleared while the next probe runs;
-          // the stale meters then sit for that second without a banner.)
-          if (snapshot.stale && error != null && !showSignIn)
-            _OfflineRow(
-              t: t,
-              message: '${error.staleReason} — showing last sync',
-            ),
-          MeterRow(
-            window: snapshot.session!,
-            stale: snapshot.stale,
-            fetchedAt: snapshot.fetchedAt,
-          ),
-          const SizedBox(height: 16),
-          MeterRow(
-            window: snapshot.weekly!,
-            colorize: false,
-            stale: snapshot.stale,
-            fetchedAt: snapshot.fetchedAt,
-          ),
-          if (snapshot.models.isNotEmpty) ...[
-            Divider(color: t.hairline, height: 28, thickness: 0.5),
-            for (final window in snapshot.models) MiniMeterRow(window: window),
-          ],
+        const SizedBox(height: 12),
+        const ProviderCard(provider: UsageProvider.claude),
+        if (showCodex) ...[
+          const SizedBox(height: 8),
+          const ProviderCard(provider: UsageProvider.codex),
         ],
 
         // Footer.
-        Divider(color: t.hairline, height: 26, thickness: 0.5),
+        Divider(color: t.hairline, height: 24, thickness: 0.5),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              _footerStamp(snapshot, error),
+              _footerStamp(claude.snapshot, claude.error),
               style: TextStyle(
                 fontSize: 11,
                 color: t.text3,
@@ -200,268 +145,6 @@ class _UsageView extends StatelessWidget {
     if (snapshot != null) return Fmt.updated(snapshot.fetchedAt);
     if (error != null) return 'Not synced';
     return '';
-  }
-}
-
-class _OfflineRow extends StatelessWidget {
-  final ClaudeTokens t;
-  final String message;
-
-  const _OfflineRow({required this.t, required this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: t.text3, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 9),
-          Text(message, style: TextStyle(fontSize: 12, color: t.text2)),
-        ],
-      ),
-    );
-  }
-}
-
-/// A status card: amber dot (or [leading]) + heading, a body line, and an
-/// optional row of [actions].
-class _StatusBody extends StatelessWidget {
-  final String title;
-  final String message;
-  final ClaudeTokens t;
-
-  /// Replaces the amber dot, e.g. with a spinner while waiting.
-  final Widget? leading;
-  final List<Widget> actions;
-
-  const _StatusBody({
-    required this.title,
-    required this.message,
-    required this.t,
-    this.leading,
-    this.actions = const [],
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6, top: 2),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              SizedBox(
-                width: 10,
-                height: 10,
-                child: Center(
-                  child: leading ??
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: t.amber,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                ),
-              ),
-              // 10 + 7 keeps the heading where the old 8pt dot + 9 put it.
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: t.text1,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            message,
-            style: TextStyle(fontSize: 12, height: 1.45, color: t.text2),
-          ),
-          if (actions.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Wrap(spacing: 6, runSpacing: 6, children: actions),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// The signed-out card: what happened and a one-click way back — "Sign in…"
-/// runs the CLI's browser sign-in headless, "Use Terminal" the same sign-in
-/// in a Terminal window — then, while one runs, what to finish and a Cancel.
-/// Either way usage refreshes by itself the moment the sign-in lands.
-class _SignInBlock extends ConsumerWidget {
-  /// The usage error that brought the card up; null in the moment between a
-  /// sign-in starting and the next probe.
-  final UsageError? error;
-  final ClaudeTokens t;
-
-  const _SignInBlock({required this.error, required this.t});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final signIn = ref.watch(signInControllerProvider);
-    final controller = ref.read(signInControllerProvider.notifier);
-
-    final Widget body;
-    if (signIn.inProgress) {
-      final inTerminal = signIn.phase == SignInPhase.terminal;
-      body = _StatusBody(
-        t: t,
-        leading: SizedBox(
-          width: 10,
-          height: 10,
-          child: CircularProgressIndicator(strokeWidth: 1.5, color: t.text3),
-        ),
-        title: 'Waiting for sign-in…',
-        message: inTerminal
-            ? 'A Terminal window is open — finish signing in there, and '
-                'ClaudeBar refreshes on its own.'
-            // The headless flow can't take a pasted code (the page offers one
-            // only if its hand-back to the CLI fails), so point at the route
-            // that can — one tap away below.
-            : 'Your browser should be open — finish signing in there, and '
-                'ClaudeBar refreshes on its own. Asked to paste a code? Use '
-                'Terminal instead.',
-        actions: [
-          _ActionBtn(label: 'Cancel', onTap: controller.cancel, t: t),
-          if (!inTerminal)
-            _ActionBtn(
-              label: 'Use Terminal',
-              onTap: () => controller.signIn(terminal: true),
-              t: t,
-            ),
-        ],
-      );
-    } else {
-      final failure = signIn.error;
-      final shown = error ?? UsageError.noCredentials;
-      body = _StatusBody(
-        t: t,
-        title: shown.title,
-        message: failure ?? shown.message,
-        actions: [
-          _ActionBtn(
-            label: failure == null ? 'Sign in…' : 'Try again',
-            primary: true,
-            onTap: controller.signIn,
-            t: t,
-          ),
-          _ActionBtn(
-            label: 'Use Terminal',
-            onTap: () => controller.signIn(terminal: true),
-            t: t,
-          ),
-        ],
-      );
-    }
-    return body;
-  }
-}
-
-/// A compact text button for a status card's actions: accent-tinted for the
-/// primary one, plain for the rest (same hover/press feel as [_FootBtn]).
-class _ActionBtn extends StatefulWidget {
-  final String label;
-  final VoidCallback onTap;
-  final bool primary;
-  final ClaudeTokens t;
-
-  const _ActionBtn({
-    required this.label,
-    required this.onTap,
-    required this.t,
-    this.primary = false,
-  });
-
-  @override
-  State<_ActionBtn> createState() => _ActionBtnState();
-}
-
-class _ActionBtnState extends State<_ActionBtn> {
-  bool _hover = false;
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = widget.t;
-    final Color fg;
-    final Color bg;
-    if (widget.primary) {
-      fg = t.accent;
-      bg = t.accent.withValues(alpha: _pressed ? 0.30 : (_hover ? 0.22 : 0.15));
-    } else {
-      fg = _hover ? t.text1 : t.text2;
-      bg = _pressed ? t.track : (_hover ? t.hairline : const Color(0x00000000));
-    }
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTapDown: (_) => setState(() => _pressed = true),
-        onTapUp: (_) => setState(() => _pressed = false),
-        onTapCancel: () => setState(() => _pressed = false),
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 90),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Text(
-            widget.label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: widget.primary ? FontWeight.w600 : FontWeight.w500,
-              color: fg,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LoadingBody extends StatelessWidget {
-  final ClaudeTokens t;
-  const _LoadingBody({required this.t});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(strokeWidth: 2, color: t.text3),
-          ),
-          const SizedBox(width: 10),
-          Text(
-            'Reading usage…',
-            style: TextStyle(fontSize: 12, color: t.text2),
-          ),
-        ],
-      ),
-    );
   }
 }
 

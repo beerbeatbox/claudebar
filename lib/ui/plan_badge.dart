@@ -5,7 +5,11 @@ import 'tokens.dart';
 /// The plan chip in the popover header, e.g. "MAX" (design reference .badge).
 class PlanBadge extends StatelessWidget {
   final String plan;
-  const PlanBadge({super.key, required this.plan});
+
+  /// Tints the chip with its provider's color; plain when null.
+  final Color? color;
+
+  const PlanBadge({super.key, required this.plan, this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -13,7 +17,8 @@ class PlanBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
-        border: Border.all(color: t.hairline, width: 0.5),
+        color: color?.withValues(alpha: 0.16),
+        border: color == null ? Border.all(color: t.hairline, width: 0.5) : null,
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
@@ -22,7 +27,7 @@ class PlanBadge extends StatelessWidget {
           fontSize: 10,
           fontWeight: FontWeight.w700,
           letterSpacing: 1.2,
-          color: t.text2,
+          color: color ?? t.text2,
         ),
       ),
     );

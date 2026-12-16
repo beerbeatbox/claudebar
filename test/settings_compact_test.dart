@@ -53,5 +53,9 @@ void main() {
     await tester.tap(find.byKey(const Key('compact-menu-bar-switch')));
     await tester.pump();
     expect(c.read(settingsProvider).compactMenuBar, isTrue);
+    // The panel watches whether Codex is installed, which starts Codex's
+    // controller and its timers; dispose them with the container.
+    await tester.pumpWidget(const SizedBox.shrink());
+    c.dispose();
   });
 }

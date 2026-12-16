@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../settings/prefs.dart';
+import '../state/usage_controller.dart';
 import 'tokens.dart';
 
 /// Settings view inside the popover: menu-bar metric, refresh interval,
@@ -17,6 +18,9 @@ class SettingsPanel extends ConsumerWidget {
     final t = ClaudeTokens.of(context);
     final settings = ref.watch(settingsProvider);
     final controller = ref.read(settingsProvider.notifier);
+    // The Codex choices appear once a Codex CLI has answered — and stay while
+    // Show Codex is off, so it can always be switched back on.
+    final codexFound = ref.watch(codexInstalledProvider) || !settings.showCodex;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -36,14 +40,47 @@ class SettingsPanel extends ConsumerWidget {
 
         _Label('Menu-bar shows', t),
         const SizedBox(height: 8),
-        _Segmented<MenuBarMetric>(
-          value: settings.metric,
-          options: const {
-            MenuBarMetric.session: 'Session',
-            MenuBarMetric.weekly: 'Weekly',
-          },
-          onChanged: controller.setMetric,
-        ),
+        if (codexFound) ...[
+          _MetricRow(
+            label: 'Claude',
+            value: settings.metric,
+            onChanged: controller.setMetric,
+            t: t,
+          ),
+          if (settings.showCodex) ...[
+            const SizedBox(height: 6),
+            _MetricRow(
+              label: 'Codex',
+              value: settings.codexMetric,
+              onChanged: controller.setCodexMetric,
+              t: t,
+            ),
+          ],
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _Label('Show Codex', t),
+              Switch.adaptive(
+                key: const Key('show-codex-switch'),
+                value: settings.showCodex,
+                activeTrackColor: t.accent,
+                onChanged: (v) => controller.setShowCodex(v),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Codex usage from the Codex CLI on this Mac, under Claude in the '
+            'menu bar. Codex falls back to the window its plan has.',
+            style: TextStyle(fontSize: 10.5, height: 1.3, color: t.text3),
+          ),
+        ] else
+          _Segmented<MenuBarMetric>(
+            value: settings.metric,
+            options: _metricOptions,
+            onChanged: controller.setMetric,
+          ),
         const SizedBox(height: 14),
 
         Row(
@@ -116,6 +153,42 @@ class SettingsPanel extends ConsumerWidget {
               foregroundColor: t.text2,
             ),
             child: const Text('Quit ClaudeBar', style: TextStyle(fontSize: 12)),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+const _metricOptions = {
+  MenuBarMetric.session: 'Session',
+  MenuBarMetric.weekly: 'Weekly',
+};
+
+/// A provider name beside its Session / Weekly choice.
+class _MetricRow extends StatelessWidget {
+  final String label;
+  final MenuBarMetric value;
+  final ValueChanged<MenuBarMetric> onChanged;
+  final ClaudeTokens t;
+
+  const _MetricRow({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    required this.t,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        SizedBox(width: 64, child: _Label(label, t)),
+        Expanded(
+          child: _Segmented<MenuBarMetric>(
+            value: value,
+            options: _metricOptions,
+            onChanged: onChanged,
           ),
         ),
       ],

@@ -1,0 +1,136 @@
+// The popover's provider cards: Claude always, Codex only when a Codex CLI
+// answered, each with its own hero number, rows and sign-in.
+
+import 'package:claude_usage_bar/data/cli_usage_source.dart';
+import 'package:claude_usage_bar/data/codex_usage_source.dart';
+import 'package:claude_usage_bar/models/usage_error.dart';
+import 'package:claude_usage_bar/models/usage_provider.dart';
+import 'package:claude_usage_bar/models/usage_snapshot.dart';
+import 'package:claude_usage_bar/models/usage_window.dart';
+import 'package:claude_usage_bar/settings/prefs.dart';
+import 'package:claude_usage_bar/state/usage_controller.dart';
+import 'package:claude_usage_bar/ui/popover_panel.dart';
+import 'package:claude_usage_bar/ui/settings_panel.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Claude extends CliUsageSource {
+  _Claude([this.sessionPct = 35]);
+  final double sessionPct;
+  @override
+  Future<CliUsageResult> fetch() async => CliUsageResult.ok(UsageSnapshot(
+        session: UsageWindow(percent: sessionPct, label: 'Session · 5h'),
+        weekly: const UsageWindow(percent: 28, label: 'Weekly · 7d'),
+        plan: 'Max',
+        fetchedAt: DateTime(2026, 12, 16, 12),
+      ));
+}
+
+class _Codex extends CodexUsageSource {
+  _Codex(this.result) : super();
+  final CliUsageResult result;
+  @override
+  Future<CliUsageResult> fetch() async => result;
+}
+
+final _codexOk = CliUsageResult.ok(UsageSnapshot(
+  provider: UsageProvider.codex,
+  weekly: UsageWindow(
+    percent: 11,
+    label: 'Weekly · 7d',
+    resetsAt: DateTime.now().add(const Duration(days: 5, hours: 4)),
+    length: const Duration(days: 7),
+  ),
+  plan: 'Pro Lite',
+  fetchedAt: DateTime(2026, 12, 16, 12),
+));
+
+Future<void> _pump(WidgetTester tester,
+    {required CliUsageResult codex, double claudePct = 35}) async {
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
+  await tester.pumpWidget(ProviderScope(
+    overrides: [
+      sharedPreferencesProvider.overrideWithValue(prefs),
+      cliUsageSourceProvider.overrideWithValue(_Claude(claudePct)),
+      codexUsageSourceProvider.overrideWithValue(_Codex(codex)),
+    ],
+    child: MaterialApp(
+      home: Material(
+        type: MaterialType.transparency,
+        child: SingleChildScrollView(
+          child: Popover(onQuit: () {}, arrowFromRight: ValueNotifier(70)),
+        ),
+      ),
+    ),
+  ));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 50));
+  // Codex's first probe waits 15 s after launch.
+  await tester.pump(const Duration(seconds: 16));
+  await tester.pump();
+}
+
+void main() {
+  testWidgets('without Codex there is only the Claude card', (tester) async {
+    await _pump(tester, codex: const CliUsageResult.fail(UsageError.codexCliMissing));
+    expect(find.text('Claude'), findsOneWidget);
+    expect(find.text('Codex'), findsNothing);
+    expect(find.text('MAX'), findsOneWidget);
+    expect(find.text('SESSION · 5H'), findsOneWidget);
+    expect(find.text('35%'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a Codex reading gets its own card', (tester) async {
+    await _pump(tester, codex: _codexOk);
+    expect(find.text('Codex'), findsOneWidget);
+    expect(find.text('PRO LITE'), findsOneWidget);
+    expect(find.text('11%'), findsOneWidget);
+    // Weekly-only Codex falls back to weekly as its hero.
+    expect(find.text('WEEKLY · 7D'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a signed-out Codex shows its sign-in in its own card',
+      (tester) async {
+    await _pump(tester,
+        codex: const CliUsageResult.fail(UsageError.codexNoCredentials));
+    expect(find.text('Codex'), findsOneWidget);
+    expect(find.text('Codex is signed out'), findsOneWidget);
+    expect(find.text('Sign in…'), findsOneWidget,
+        reason: 'Claude is signed in, so only Codex offers it');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('near the limit says so in words', (tester) async {
+    await _pump(tester,
+        codex: const CliUsageResult.fail(UsageError.codexCliMissing),
+        claudePct: 80);
+    expect(find.textContaining('Near limit'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('settings show the Codex choices once Codex is found',
+      (tester) async {
+    await _pump(tester, codex: _codexOk);
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byType(SettingsPanel), findsOneWidget);
+    expect(find.text('SHOW CODEX'), findsOneWidget);
+    expect(find.text('CODEX'), findsOneWidget);
+    expect(find.text('CLAUDE'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('settings hide the Codex choices without Codex', (tester) async {
+    await _pump(tester, codex: const CliUsageResult.fail(UsageError.codexCliMissing));
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('SHOW CODEX'), findsNothing);
+    expect(find.text('CODEX'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
